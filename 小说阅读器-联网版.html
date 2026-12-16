@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#F3EBDC" />
+<meta name="theme-color" content="#F7E9D9" />
 <title>小说阅读器 · 联网版</title>
 <style>
   :root{
-    --bg:#F3EBDC; --fg:#3A3328; --soft:#5C5344; --muted:#A2957F;
-    --panel:#FBF5E9; --line:rgba(58,51,40,.10); --bar:rgba(246,240,229,.92);
-    --accent:#B96E3D; --seg:rgba(58,51,40,.06);
+    --bg:#F7E9D9; --fg:#3A1F14; --soft:rgba(58,31,20,.74); --muted:rgba(58,31,20,.46);
+    --panel:#FCF4E9; --line:rgba(58,31,20,.13); --bar:rgba(247,233,217,.94);
+    --accent:#6A0E2D; --accent2:#C44E6B; --seg:rgba(106,14,45,.07);
     --fs:18px; --lh:1.85;
     --reading-font:"Songti SC","Source Han Serif SC","Noto Serif SC",STSong,SimSun,serif;
     --side:34px; --maxw:760px;
@@ -39,7 +39,7 @@
     width:52px; height:52px; flex:none; border-radius:14px;
     display:grid; place-items:center;
     font-family:var(--reading-font); font-size:27px; color:#fff;
-    background:linear-gradient(145deg,#C97A45,#A85E31);
+    background:linear-gradient(145deg,#7C1238,#6A0E2D);
     box-shadow:0 8px 20px rgba(160,90,45,.28);
   }
   .brand-row h1{
@@ -73,7 +73,7 @@
     transition:border-color .2s ease, box-shadow .2s ease;
   }
   .field input:focus{
-    border-color:var(--accent); box-shadow:0 0 0 3px rgba(185,110,61,.12);
+    border-color:var(--accent); box-shadow:0 0 0 3px rgba(106,14,45,.14);
   }
   .actions{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:4px; }
   .actions .primary{ margin-left:auto; }
@@ -85,7 +85,7 @@
   .ghost:hover{ background:var(--seg); transform:translateY(-1px); }
   .primary{
     height:44px; padding:0 26px; border-radius:12px; cursor:pointer; border:0;
-    background:linear-gradient(145deg,#C97A45,#AC6234); color:#fff;
+    background:linear-gradient(145deg,#7C1238,#6A0E2D); color:#fff;
     font-size:15px; letter-spacing:.08em;
     box-shadow:0 8px 20px rgba(160,90,45,.24);
     transition:transform .18s ease, box-shadow .18s ease;
@@ -96,7 +96,7 @@
     content:"松手导入 txt 文件"; position:fixed; inset:14px; z-index:9;
     border:2px dashed var(--accent); border-radius:20px;
     display:grid; place-items:center; font-size:15px; color:var(--accent);
-    background:rgba(185,110,61,.06); pointer-events:none;
+    background:rgba(106,14,45,.05); pointer-events:none;
   }
 
   /* ============ 阅读器 ============ */
@@ -362,7 +362,7 @@
   .book-card:hover{ transform:translateY(-2px); box-shadow:0 12px 26px rgba(80,60,30,.10); }
   .book-card::before{
     content:""; position:absolute; left:0; top:0; bottom:0; width:6px;
-    background:linear-gradient(180deg,#C97A45,#A85E31); opacity:.92;
+    background:linear-gradient(180deg,#C44E6B,#6A0E2D); opacity:.92;
   }
   .book-card .bt{ font-family:var(--reading-font); font-size:15.5px; font-weight:600; line-height:1.5; word-break:break-all; color:var(--fg); }
   .book-card .bm{ font-size:11px; color:var(--muted); }
@@ -378,7 +378,7 @@
   }
   .book-row::before{
     content:""; position:absolute; left:0; top:0; bottom:0; width:5px;
-    background:linear-gradient(180deg,#C97A45,#A85E31); opacity:.9;
+    background:linear-gradient(180deg,#C44E6B,#6A0E2D); opacity:.9;
   }
   .book-row .info{
     flex:1; min-width:0; display:flex; flex-direction:column; gap:5px;
@@ -449,7 +449,7 @@
     font-size:12px; transition:background .18s ease, color .18s ease, border-color .18s ease;
   }
   .mini:hover{ background:var(--seg); }
-  .mini.danger:hover{ color:#C0432F; border-color:rgba(192,67,47,.45); }
+  .mini.danger:hover{ color:#6A0E2D; border-color:rgba(106,14,45,.45); }
   .mini:disabled{ opacity:.35; cursor:not-allowed; }
   .chapter-list{ flex:1; overflow:auto; padding:8px; -webkit-overflow-scrolling:touch; }
   .chapter-item{
@@ -789,11 +789,11 @@
   var SETTINGS_KEY = 'nr-settings-v1';
 
   var THEMES = {
-    paper:{ name:'纸黄', bg:'#F3EBDC', fg:'#3A3328', soft:'#5C5344', muted:'#A2957F', panel:'#FBF5E9', line:'rgba(58,51,40,.10)', bar:'rgba(245,239,228,.975)', accent:'#B96E3D', seg:'rgba(58,51,40,.06)' },
-    white:{ name:'米白', bg:'#FAF8F3', fg:'#31302C', soft:'#55534C', muted:'#A6A296', panel:'#FFFFFF', line:'rgba(0,0,0,.08)', bar:'rgba(250,248,243,.98)', accent:'#B96E3D', seg:'rgba(0,0,0,.05)' },
-    green:{ name:'护眼', bg:'#CFE3C9', fg:'#2B382A', soft:'#46543F', muted:'#7B8B72', panel:'#DDEBD6', line:'rgba(43,56,42,.10)', bar:'rgba(209,228,203,.975)', accent:'#4E7A4B', seg:'rgba(43,56,42,.07)' },
-    night:{ name:'夜间', bg:'#161719', fg:'#9A9BA1', soft:'#82838A', muted:'#5F6066', panel:'#1F2023', line:'rgba(255,255,255,.08)', bar:'rgba(20,21,23,.98)', accent:'#C07A4E', seg:'rgba(255,255,255,.06)' },
-    kraft:{ name:'牛皮', bg:'#D9C8A9', fg:'#3F311F', soft:'#5B4A33', muted:'#8E7A5C', panel:'#E7D9BE', line:'rgba(63,49,31,.12)', bar:'rgba(219,206,180,.975)', accent:'#8A5A2B', seg:'rgba(63,49,31,.08)' }
+    paper:{ name:'纸黄', bg:'#F7E9D9', fg:'#3A1F14', soft:'rgba(58,31,20,.76)', muted:'rgba(58,31,20,.46)', panel:'#FCF4E9', line:'rgba(58,31,20,.13)', bar:'rgba(247,233,217,.97)', accent:'#6A0E2D', seg:'rgba(106,14,45,.07)' },
+    white:{ name:'米白', bg:'#FCF6EC', fg:'#3A1F14', soft:'rgba(58,31,20,.72)', muted:'rgba(58,31,20,.42)', panel:'#FFFCF7', line:'rgba(58,31,20,.10)', bar:'rgba(252,246,236,.98)', accent:'#6A0E2D', seg:'rgba(106,14,45,.06)' },
+    rose:{ name:'玫瑰', bg:'#F4E2E6', fg:'#3A1F14', soft:'rgba(58,31,20,.72)', muted:'rgba(58,31,20,.42)', panel:'#FBEDF0', line:'rgba(106,14,45,.12)', bar:'rgba(244,226,230,.97)', accent:'#C44E6B', seg:'rgba(196,78,107,.10)' },
+    night:{ name:'夜间', bg:'#2A1710', fg:'#F7E9D9', soft:'rgba(247,233,217,.70)', muted:'rgba(247,233,217,.42)', panel:'#35201A', line:'rgba(247,233,217,.12)', bar:'rgba(42,23,16,.98)', accent:'#C44E6B', seg:'rgba(247,233,217,.07)' },
+    kraft:{ name:'牛皮', bg:'#E6D3BF', fg:'#3A1F14', soft:'rgba(58,31,20,.78)', muted:'rgba(58,31,20,.50)', panel:'#F1E2D2', line:'rgba(58,31,20,.16)', bar:'rgba(230,211,191,.97)', accent:'#6A0E2D', seg:'rgba(106,14,45,.09)' }
   };
 
   var FONTS = {
@@ -1016,6 +1016,7 @@
       token = localStorage.getItem(TOKEN_KEY) || '';
       var savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
       if (savedSettings) Object.assign(settings, savedSettings);
+      if (!THEMES[settings.theme]) settings.theme = 'paper';
     }catch(e){ token = ''; }
   }
 
