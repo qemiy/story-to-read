@@ -598,8 +598,8 @@
       </div>
       <ul class="author-tips">
         <li>可以修改书名、章节标题和正文，支持新建、删除章节与调整顺序。</li>
-        <li>所有修改自动保存在本机；点「试读」用读者模式查看最终排版。</li>
-        <li>读者模式只能从书架点开阅读，不提供任何编辑或导入入口。</li>
+        <li>书稿会自动同步到服务器，所有人的书架都能看到；只有作者本人能修改或删除。</li>
+        <li>点「试读」用读者模式查看最终排版；每个账号的阅读进度各自独立。</li>
       </ul>
     </section>
   </div>
@@ -1518,14 +1518,15 @@
 
   function renderShelves(){
     var readable = books.filter(bookHasContent);
+    var mine = books.filter(function(b){ return b.mine; });
     readerShelf.innerHTML = '';
     authorShelf.innerHTML = '';
     shelfCount.textContent = readable.length + ' 本';
     readerEmpty.classList.toggle('hidden', readable.length > 0);
-    authorEmpty.classList.toggle('hidden', books.length > 0);
+    authorEmpty.classList.toggle('hidden', mine.length > 0);
 
     books.forEach(function(book){
-      /* 读者书架卡片（空书不出现在读者书架） */
+      /* 读者书架卡片（所有人共享，空书不展示） */
       if (bookHasContent(book)){
         var card = document.createElement('button');
         card.type = 'button';
@@ -1535,7 +1536,8 @@
         bt.textContent = book.title || '未命名书稿';
         var bm = document.createElement('span');
         bm.className = 'bm';
-        bm.textContent = (book.chapters || []).length + ' 章 · ' + bookWordCount(book) + ' 字';
+        bm.textContent = (book.chapters || []).length + ' 章 · ' + bookWordCount(book) + ' 字'
+          + (!book.mine && book.owner ? ' · ' + book.owner : '');
         var bp = document.createElement('span');
         bp.className = 'bp';
         var bar = document.createElement('span');
@@ -1554,7 +1556,8 @@
         readerShelf.appendChild(card);
       }
 
-      /* 作者书稿列表 */
+      /* 作者书稿列表：只列自己的书 */
+      if (!book.mine) return;
       var row = document.createElement('div');
       row.className = 'book-row';
       var info = document.createElement('button');

@@ -30,6 +30,7 @@ INDEX_FILE = '小说阅读器-联网版.html'
 HOST = os.environ.get('HOST', '0.0.0.0')
 PORT = int(os.environ.get('PORT') or (sys.argv[1] if len(sys.argv) > 1 else 8765))
 MAX_BODY = 16 * 1024 * 1024
+USE_WAL = os.environ.get('NOVEL_NO_WAL', '') != '1'
 
 BOOK_RE = re.compile(r'^/api/books/([A-Za-z0-9_-]{4,64})$')
 BOOK_PROGRESS_RE = re.compile(r'^/api/books/([A-Za-z0-9_-]{4,64})/progress$')
@@ -39,7 +40,8 @@ BOOK_PROGRESS_RE = re.compile(r'^/api/books/([A-Za-z0-9_-]{4,64})/progress$')
 def connect():
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
-    conn.execute('PRAGMA journal_mode=WAL')
+    if USE_WAL:
+        conn.execute('PRAGMA journal_mode=WAL')
     return conn
 
 
@@ -69,6 +71,13 @@ def init_db():
             updated_at INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_books_user ON books(user_id);
+        CREATE TABLE IF NOT EXISTS progress(
+            user_id INTEGER NOT NULL,
+            book_id TEXT NOT NULL,
+            chapter_index INTEGER NOT NULL DEFAULT 0,
+            ratio REAL NOT NULL DEFAULT 0,
+            PRIMARY KEY (user_id, book_id)
+        );
         ''')
         conn.commit()
     finally:
@@ -86,20 +95,26 @@ def now_ms():
     return int(time.time() * 1000)
 
 
-def book_json(row):
+def book_json(row, viewer_id=None):
     try:
         chapters = json.loads(row['chapters'])
     except Exception:
         chapters = []
+
+    keys = row.keys()
+    if 'my_chapter' in keys and row['my_chapter'] is not None:
+        chapter_index, ratio = row['my_chapter'], row['my_ratio']
+    else:
+        chapter_index, ratio = row['progress_chapter'], row['progress_ratio']
+
     return {
         'id': row['id'],
         'title': row['title'],
         'chapters': chapters,
-        'progress': {
-            'chapterIndex': row['progress_chapter'],
-            'ratio': row['progress_ratio'],
-        },
+        'progress': {'chapterIndex': chapter_index, 'ratio': ratio},
         'updatedAt': row['updated_at'],
+        'owner': row['owner_nick'] if 'owner_nick' in keys else '',
+        'mine': bool(viewer_id is not None and row['user_id'] == viewer_id),
     }
 
 
@@ -199,10 +214,19 @@ class Handler(BaseHTTPRequestHandler):
                 if not user:
                     return self.fail(401, '登录已失效，请重新登录')
                 rows = conn.execute(
-                    'SELECT * FROM books WHERE user_id = ? ORDER BY updated_at DESC',
+                    '''SELECT b.*, u.nick AS owner_nick,
+                              p.chapter_index AS my_chapter,
+                              p.ratio AS my_ratio
+                       FROM books b
+                       JOIN users u ON u.id = b.user_id
+                       LEFT JOIN progress p
+                              ON p.book_id = b.id AND p.user_id = ?
+                       ORDER BY b.updated_at DESC''',
                     (user['id'],)
                 ).fetchall()
-                return self.send_json(200, {'books': [book_json(r) for r in rows]})
+                return self.send_json(200, {
+                    'books': [book_json(r, user['id']) for r in rows]
+                })
             finally:
                 conn.close()
 
@@ -326,7 +350,9 @@ class Handler(BaseHTTPRequestHandler):
             )
             conn.commit()
             row = conn.execute('SELECT * FROM books WHERE id = ?', (bid,)).fetchone()
-            return self.send_json(200, {'book': book_json(row)})
+            book = book_json(row, user['id'])
+            book['owner'] = user['nick']
+            return self.send_json(200, {'book': book})
         finally:
             conn.close()
 
@@ -351,7 +377,9 @@ class Handler(BaseHTTPRequestHandler):
             )
             conn.commit()
             row = conn.execute('SELECT * FROM books WHERE id = ?', (bid,)).fetchone()
-            return self.send_json(200, {'book': book_json(row)})
+            book = book_json(row, user['id'])
+            book['owner'] = user['nick']
+            return self.send_json(200, {'book': book})
         finally:
             conn.close()
 
@@ -371,12 +399,16 @@ class Handler(BaseHTTPRequestHandler):
             user = self.current_user(conn)
             if not user:
                 return self.fail(401, '登录已失效，请重新登录')
-            row = conn.execute('SELECT user_id FROM books WHERE id = ?', (bid,)).fetchone()
-            if not row or row['user_id'] != user['id']:
+            row = conn.execute('SELECT id FROM books WHERE id = ?', (bid,)).fetchone()
+            if not row:
                 return self.fail(404, '书稿不存在')
             conn.execute(
-                'UPDATE books SET progress_chapter = ?, progress_ratio = ? WHERE id = ?',
-                (chapter_index, ratio, bid)
+                '''INSERT INTO progress(user_id, book_id, chapter_index, ratio)
+                   VALUES(?,?,?,?)
+                   ON CONFLICT(user_id, book_id) DO UPDATE SET
+                     chapter_index = excluded.chapter_index,
+                     ratio = excluded.ratio''',
+                (user['id'], bid, chapter_index, ratio)
             )
             conn.commit()
             return self.send_json(200, {'ok': True})
