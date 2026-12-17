@@ -209,7 +209,8 @@ def api_list_books(start_response, environ):
         rows = conn.execute(
             '''SELECT b.*, u.nick AS owner_nick,
                       p.chapter_index AS my_chapter,
-                      p.ratio AS my_ratio
+                      p.ratio AS my_ratio,
+                      p.read_chapters AS my_read
                FROM books b
                JOIN users u ON u.id = b.user_id
                LEFT JOIN progress p
@@ -296,16 +297,39 @@ def api_update_progress(start_response, environ, bid):
             return fail(start_response, 401, '登录已失效，请重新登录')
         if not conn.execute('SELECT id FROM books WHERE id = ?', (bid,)).fetchone():
             return fail(start_response, 404, '书稿不存在')
+
+        read_set = set()
+        prev = conn.execute(
+            'SELECT read_chapters FROM progress WHERE user_id = ? AND book_id = ?',
+            (user['id'], bid)
+        ).fetchone()
+        if prev and prev['read_chapters']:
+            try:
+                for x in json.loads(prev['read_chapters']):
+                    read_set.add(int(x))
+            except Exception:
+                pass
+        incoming = data.get('readChapters')
+        if isinstance(incoming, list):
+            for x in incoming:
+                try:
+                    read_set.add(int(x))
+                except (TypeError, ValueError):
+                    pass
+        read_set.add(chapter_index)
+        read_json = json.dumps(sorted(read_set))
+
         conn.execute(
-            '''INSERT INTO progress(user_id, book_id, chapter_index, ratio)
-               VALUES(?,?,?,?)
+            '''INSERT INTO progress(user_id, book_id, chapter_index, ratio, read_chapters)
+               VALUES(?,?,?,?,?)
                ON CONFLICT(user_id, book_id) DO UPDATE SET
                  chapter_index = excluded.chapter_index,
-                 ratio = excluded.ratio''',
-            (user['id'], bid, chapter_index, ratio)
+                 ratio = excluded.ratio,
+                 read_chapters = excluded.read_chapters''',
+            (user['id'], bid, chapter_index, ratio, read_json)
         )
         conn.commit()
-        return json_response(start_response, 200, {'ok': True})
+        return json_response(start_response, 200, {'ok': True, 'readChapters': sorted(read_set)})
     finally:
         conn.close()
 
