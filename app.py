@@ -32,6 +32,7 @@ BOOK_RE = core.BOOK_RE
 BOOK_PROGRESS_RE = core.BOOK_PROGRESS_RE
 BOOK_ANNOTATIONS_RE = core.BOOK_ANNOTATIONS_RE
 ANNOTATION_RE = core.ANNOTATION_RE
+ANNOTATION_REPLY_RE = core.ANNOTATION_REPLY_RE
 
 PAGE_INDEX = '小说阅读器-联网版.html'
 PAGES = {
@@ -470,6 +471,41 @@ def api_delete_annotation(start_response, environ, aid):
         conn.close()
 
 
+def api_reply_annotation(start_response, environ, aid):
+    data = read_body(environ)
+    reply = str(data.get('reply') or data.get('body') or '').strip()[:1000]
+    conn = core.connect()
+    try:
+        user = current_user(conn, environ)
+        if not user:
+            return fail(start_response, 401, '登录已失效，请重新登录')
+        row = conn.execute(
+            '''SELECT a.user_id, a.book_id, b.user_id AS owner_id
+               FROM annotations a JOIN books b ON b.id = a.book_id
+               WHERE a.id = ?''',
+            (aid,)
+        ).fetchone()
+        if not row:
+            return fail(start_response, 404, '批注不存在')
+        if row['owner_id'] != user['id']:
+            return fail(start_response, 403, '只有作者可以回复')
+        conn.execute(
+            'UPDATE annotations SET reply = ?, reply_at = ? WHERE id = ?',
+            (reply, core.now_ms() if reply else 0, aid)
+        )
+        conn.commit()
+        ann = conn.execute(
+            '''SELECT a.*, u.nick AS nick FROM annotations a
+               JOIN users u ON u.id = a.user_id WHERE a.id = ?''',
+            (aid,)
+        ).fetchone()
+        return json_response(start_response, 200, {
+            'annotation': core.annotation_json(ann, user['id'])
+        })
+    finally:
+        conn.close()
+
+
 def api_list_notices(start_response, environ):
     conn = core.connect()
     try:
@@ -559,6 +595,10 @@ def api_dispatch(method, path, environ, start_response):
         if method == 'POST':
             return api_create_annotation(start_response, environ, m.group(1))
         return fail(start_response, 405, '方法不允许')
+
+    m = ANNOTATION_REPLY_RE.match(path)
+    if m and method == 'POST':
+        return api_reply_annotation(start_response, environ, int(m.group(1)))
 
     m = ANNOTATION_RE.match(path)
     if m and method == 'DELETE':
