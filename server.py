@@ -34,6 +34,8 @@ USE_WAL = os.environ.get('NOVEL_NO_WAL', '') != '1'
 
 BOOK_RE = re.compile(r'^/api/books/([A-Za-z0-9_-]{4,64})$')
 BOOK_PROGRESS_RE = re.compile(r'^/api/books/([A-Za-z0-9_-]{4,64})/progress$')
+BOOK_ANNOTATIONS_RE = re.compile(r'^/api/books/([A-Za-z0-9_-]{4,64})/annotations$')
+ANNOTATION_RE = re.compile(r'^/api/annotations/(\d{1,12})$')
 
 
 # ---------------------------------------------------------------- 数据库
@@ -78,6 +80,27 @@ def init_db():
             ratio REAL NOT NULL DEFAULT 0,
             PRIMARY KEY (user_id, book_id)
         );
+        CREATE TABLE IF NOT EXISTS annotations(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            book_id TEXT NOT NULL,
+            chapter_index INTEGER NOT NULL,
+            chapter_title TEXT NOT NULL DEFAULT '',
+            para_index INTEGER NOT NULL,
+            quote TEXT NOT NULL DEFAULT '',
+            body TEXT NOT NULL DEFAULT '',
+            user_id INTEGER NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_annotations_book ON annotations(book_id);
+        CREATE TABLE IF NOT EXISTS notices(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            book_id TEXT NOT NULL,
+            annotation_id INTEGER NOT NULL,
+            read_at INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id);
         ''')
         conn.commit()
     finally:
@@ -100,6 +123,19 @@ def book_json(row, viewer_id=None):
         chapters = json.loads(row['chapters'])
     except Exception:
         chapters = []
+    if not isinstance(chapters, list):
+        chapters = []
+
+    mine = bool(viewer_id is not None and row['user_id'] == viewer_id)
+    draft_count = 0
+    for ch in chapters:
+        if isinstance(ch, dict) and ch.get('draft'):
+            draft_count += 1
+    if not mine:
+        chapters = [
+            ch for ch in chapters
+            if not (isinstance(ch, dict) and ch.get('draft'))
+        ]
 
     keys = row.keys()
     if 'my_chapter' in keys and row['my_chapter'] is not None:
@@ -111,26 +147,53 @@ def book_json(row, viewer_id=None):
         'id': row['id'],
         'title': row['title'],
         'chapters': chapters,
+        'draftCount': draft_count,
         'progress': {'chapterIndex': chapter_index, 'ratio': ratio},
         'updatedAt': row['updated_at'],
         'owner': row['owner_nick'] if 'owner_nick' in keys else '',
-        'mine': bool(viewer_id is not None and row['user_id'] == viewer_id),
+        'mine': mine,
     }
 
 
 def clean_chapters(raw):
-    """只保留 title / body，限制章节数量与标题长度"""
+    """只保留 title / body / draft 标记，限制章节数量与标题长度"""
     if not isinstance(raw, list):
         return []
     out = []
     for ch in raw[:2000]:
         if not isinstance(ch, dict):
             continue
-        out.append({
+        item = {
             'title': str(ch.get('title') or '')[:120],
             'body': str(ch.get('body') or ''),
-        })
+        }
+        if ch.get('draft'):
+            item['draft'] = True
+        out.append(item)
     return out
+
+
+def chapter_paras(body):
+    """与前端一致：按行切段，空行忽略"""
+    paras = [s.strip() for s in str(body or '').split('\n')]
+    paras = [s for s in paras if s]
+    return paras or ['（本章暂无正文）']
+
+
+def annotation_json(row, viewer_id=None):
+    keys = row.keys()
+    return {
+        'id': row['id'],
+        'bookId': row['book_id'],
+        'chapterIndex': row['chapter_index'],
+        'chapterTitle': row['chapter_title'],
+        'paraIndex': row['para_index'],
+        'quote': row['quote'],
+        'body': row['body'],
+        'nick': row['nick'] if 'nick' in keys else '',
+        'createdAt': row['created_at'],
+        'mine': bool(viewer_id is not None and row['user_id'] == viewer_id),
+    }
 
 
 # ---------------------------------------------------------------- HTTP
@@ -230,6 +293,13 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
 
+        if path == '/api/notices':
+            return self.api_list_notices()
+
+        m = BOOK_ANNOTATIONS_RE.match(path)
+        if m:
+            return self.api_list_annotations(m.group(1))
+
         return self.serve_static(path)
 
     def do_POST(self):
@@ -242,6 +312,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_logout()
         if path == '/api/books':
             return self.api_create_book()
+        if path == '/api/notices/read':
+            return self.api_read_notices()
+        m = BOOK_ANNOTATIONS_RE.match(path)
+        if m:
+            return self.api_create_annotation(m.group(1))
         return self.fail(404, '接口不存在')
 
     def do_PUT(self):
@@ -256,6 +331,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = unquote(urlparse(self.path).path)
+        m = ANNOTATION_RE.match(path)
+        if m:
+            return self.api_delete_annotation(m.group(1))
         m = BOOK_RE.match(path)
         if m:
             return self.api_delete_book(m.group(1))
@@ -425,6 +503,179 @@ class Handler(BaseHTTPRequestHandler):
             if not row or row['user_id'] != user['id']:
                 return self.fail(404, '书稿不存在')
             conn.execute('DELETE FROM books WHERE id = ?', (bid,))
+            conn.execute('DELETE FROM progress WHERE book_id = ?', (bid,))
+            conn.execute('DELETE FROM annotations WHERE book_id = ?', (bid,))
+            conn.execute('DELETE FROM notices WHERE book_id = ?', (bid,))
+            conn.commit()
+            return self.send_json(200, {'ok': True})
+        finally:
+            conn.close()
+
+    # ---------- 划线批注 ----------
+    def api_list_annotations(self, bid):
+        conn = connect()
+        try:
+            user = self.current_user(conn)
+            if not user:
+                return self.fail(401, '登录已失效，请重新登录')
+            if not conn.execute('SELECT id FROM books WHERE id = ?', (bid,)).fetchone():
+                return self.fail(404, '书稿不存在')
+            rows = conn.execute(
+                '''SELECT a.*, u.nick AS nick
+                   FROM annotations a JOIN users u ON u.id = a.user_id
+                   WHERE a.book_id = ?
+                   ORDER BY a.chapter_index, a.para_index, a.created_at''',
+                (bid,)
+            ).fetchall()
+            return self.send_json(200, {
+                'annotations': [annotation_json(r, user['id']) for r in rows]
+            })
+        finally:
+            conn.close()
+
+    def api_create_annotation(self, bid):
+        data = self.read_json()
+        body = str(data.get('body') or '').strip()[:1000]
+        quote = str(data.get('quote') or '').strip()[:160]
+        chapter_title = str(data.get('chapter_title') or data.get('chapterTitle') or '').strip()[:120]
+        try:
+            chapter_index = max(0, int(data.get('chapterIndex') or 0))
+        except (TypeError, ValueError):
+            chapter_index = 0
+        try:
+            para_index = max(0, int(data.get('paraIndex') or 0))
+        except (TypeError, ValueError):
+            para_index = 0
+        if not body and not quote:
+            return self.fail(400, '写点内容再发布吧')
+
+        conn = connect()
+        try:
+            user = self.current_user(conn)
+            if not user:
+                return self.fail(401, '登录已失效，请重新登录')
+            row = conn.execute('SELECT * FROM books WHERE id = ?', (bid,)).fetchone()
+            if not row:
+                return self.fail(404, '书稿不存在')
+            try:
+                chapters = json.loads(row['chapters'])
+            except Exception:
+                chapters = []
+            published = [
+                ch for ch in chapters
+                if isinstance(ch, dict) and not ch.get('draft')
+            ]
+            if chapter_index >= len(published):
+                return self.fail(400, '这一章不存在或尚未发布')
+            chapter = published[chapter_index]
+            paras = chapter_paras(chapter.get('body'))
+            if para_index >= len(paras):
+                return self.fail(400, '这一段不存在')
+            if not quote:
+                quote = paras[para_index][:160]
+            if not chapter_title:
+                chapter_title = str(chapter.get('title') or '')[:120]
+
+            cur = conn.execute(
+                '''INSERT INTO annotations(book_id, chapter_index, chapter_title,
+                   para_index, quote, body, user_id, created_at)
+                   VALUES(?,?,?,?,?,?,?,?)''',
+                (bid, chapter_index, chapter_title, para_index, quote, body,
+                 user['id'], now_ms())
+            )
+            aid = cur.lastrowid
+            if row['user_id'] != user['id']:
+                conn.execute(
+                    '''INSERT INTO notices(user_id, book_id, annotation_id,
+                       read_at, created_at)
+                       VALUES(?,?,?,0,?)''',
+                    (row['user_id'], bid, aid, now_ms())
+                )
+            conn.commit()
+            ann = conn.execute(
+                '''SELECT a.*, u.nick AS nick FROM annotations a
+                   JOIN users u ON u.id = a.user_id WHERE a.id = ?''',
+                (aid,)
+            ).fetchone()
+            return self.send_json(200, {
+                'annotation': annotation_json(ann, user['id'])
+            })
+        finally:
+            conn.close()
+
+    def api_delete_annotation(self, aid):
+        conn = connect()
+        try:
+            user = self.current_user(conn)
+            if not user:
+                return self.fail(401, '登录已失效，请重新登录')
+            row = conn.execute(
+                '''SELECT a.user_id, b.user_id AS owner_id
+                   FROM annotations a JOIN books b ON b.id = a.book_id
+                   WHERE a.id = ?''',
+                (aid,)
+            ).fetchone()
+            if not row:
+                return self.fail(404, '批注不存在')
+            if row['user_id'] != user['id'] and row['owner_id'] != user['id']:
+                return self.fail(403, '只能删除自己的批注')
+            conn.execute('DELETE FROM annotations WHERE id = ?', (aid,))
+            conn.execute('DELETE FROM notices WHERE annotation_id = ?', (aid,))
+            conn.commit()
+            return self.send_json(200, {'ok': True})
+        finally:
+            conn.close()
+
+    # ---------- 作者提醒 ----------
+    def api_list_notices(self):
+        conn = connect()
+        try:
+            user = self.current_user(conn)
+            if not user:
+                return self.fail(401, '登录已失效，请重新登录')
+            rows = conn.execute(
+                '''SELECT n.id, n.read_at, n.created_at, a.book_id, a.chapter_index,
+                          a.chapter_title, a.para_index, a.quote, a.body,
+                          b.title AS book_title, u.nick AS nick
+                   FROM notices n
+                   JOIN annotations a ON a.id = n.annotation_id
+                   JOIN books b ON b.id = a.book_id
+                   JOIN users u ON u.id = a.user_id
+                   WHERE n.user_id = ?
+                   ORDER BY n.created_at DESC LIMIT 100''',
+                (user['id'],)
+            ).fetchall()
+            unread = conn.execute(
+                'SELECT COUNT(*) AS c FROM notices WHERE user_id = ? AND read_at = 0',
+                (user['id'],)
+            ).fetchone()['c']
+            items = [{
+                'id': r['id'],
+                'bookId': r['book_id'],
+                'bookTitle': r['book_title'],
+                'chapterIndex': r['chapter_index'],
+                'chapterTitle': r['chapter_title'],
+                'paraIndex': r['para_index'],
+                'quote': r['quote'],
+                'body': r['body'],
+                'nick': r['nick'],
+                'createdAt': r['created_at'],
+                'read': bool(r['read_at']),
+            } for r in rows]
+            return self.send_json(200, {'items': items, 'unread': unread})
+        finally:
+            conn.close()
+
+    def api_read_notices(self):
+        conn = connect()
+        try:
+            user = self.current_user(conn)
+            if not user:
+                return self.fail(401, '登录已失效，请重新登录')
+            conn.execute(
+                'UPDATE notices SET read_at = ? WHERE user_id = ? AND read_at = 0',
+                (now_ms(), user['id'])
+            )
             conn.commit()
             return self.send_json(200, {'ok': True})
         finally:

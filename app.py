@@ -30,6 +30,8 @@ BASE_DIR = core.BASE_DIR
 MAX_BODY = core.MAX_BODY
 BOOK_RE = core.BOOK_RE
 BOOK_PROGRESS_RE = core.BOOK_PROGRESS_RE
+BOOK_ANNOTATIONS_RE = core.BOOK_ANNOTATIONS_RE
+ANNOTATION_RE = core.ANNOTATION_RE
 
 PAGE_INDEX = '小说阅读器-联网版.html'
 PAGES = {
@@ -43,6 +45,7 @@ STATUS = {
     200: '200 OK',
     400: '400 Bad Request',
     401: '401 Unauthorized',
+    403: '403 Forbidden',
     404: '404 Not Found',
     405: '405 Method Not Allowed',
     409: '409 Conflict',
@@ -318,6 +321,181 @@ def api_delete_book(start_response, environ, bid):
             return fail(start_response, 404, '书稿不存在或不属于你')
         conn.execute('DELETE FROM books WHERE id = ?', (bid,))
         conn.execute('DELETE FROM progress WHERE book_id = ?', (bid,))
+        conn.execute('DELETE FROM annotations WHERE book_id = ?', (bid,))
+        conn.execute('DELETE FROM notices WHERE book_id = ?', (bid,))
+        conn.commit()
+        return json_response(start_response, 200, {'ok': True})
+    finally:
+        conn.close()
+
+
+def api_list_annotations(start_response, environ, bid):
+    conn = core.connect()
+    try:
+        user = current_user(conn, environ)
+        if not user:
+            return fail(start_response, 401, '登录已失效，请重新登录')
+        if not conn.execute('SELECT id FROM books WHERE id = ?', (bid,)).fetchone():
+            return fail(start_response, 404, '书稿不存在')
+        rows = conn.execute(
+            '''SELECT a.*, u.nick AS nick
+               FROM annotations a JOIN users u ON u.id = a.user_id
+               WHERE a.book_id = ?
+               ORDER BY a.chapter_index, a.para_index, a.created_at''',
+            (bid,)
+        ).fetchall()
+        return json_response(start_response, 200, {
+            'annotations': [core.annotation_json(r, user['id']) for r in rows]
+        })
+    finally:
+        conn.close()
+
+
+def api_create_annotation(start_response, environ, bid):
+    data = read_body(environ)
+    body = str(data.get('body') or '').strip()[:1000]
+    quote = str(data.get('quote') or '').strip()[:160]
+    chapter_title = str(data.get('chapter_title') or data.get('chapterTitle') or '').strip()[:120]
+    try:
+        chapter_index = max(0, int(data.get('chapterIndex') or 0))
+    except (TypeError, ValueError):
+        chapter_index = 0
+    try:
+        para_index = max(0, int(data.get('paraIndex') or 0))
+    except (TypeError, ValueError):
+        para_index = 0
+    if not body and not quote:
+        return fail(start_response, 400, '写点内容再发布吧')
+
+    conn = core.connect()
+    try:
+        user = current_user(conn, environ)
+        if not user:
+            return fail(start_response, 401, '登录已失效，请重新登录')
+        row = conn.execute('SELECT * FROM books WHERE id = ?', (bid,)).fetchone()
+        if not row:
+            return fail(start_response, 404, '书稿不存在')
+        try:
+            chapters = json.loads(row['chapters'])
+        except Exception:
+            chapters = []
+        published = [
+            ch for ch in chapters
+            if isinstance(ch, dict) and not ch.get('draft')
+        ]
+        if chapter_index >= len(published):
+            return fail(start_response, 400, '这一章不存在或尚未发布')
+        chapter = published[chapter_index]
+        paras = core.chapter_paras(chapter.get('body'))
+        if para_index >= len(paras):
+            return fail(start_response, 400, '这一段不存在')
+        if not quote:
+            quote = paras[para_index][:160]
+        if not chapter_title:
+            chapter_title = str(chapter.get('title') or '')[:120]
+
+        cur = conn.execute(
+            '''INSERT INTO annotations(book_id, chapter_index, chapter_title,
+               para_index, quote, body, user_id, created_at)
+               VALUES(?,?,?,?,?,?,?,?)''',
+            (bid, chapter_index, chapter_title, para_index, quote, body,
+             user['id'], core.now_ms())
+        )
+        aid = cur.lastrowid
+        if row['user_id'] != user['id']:
+            conn.execute(
+                '''INSERT INTO notices(user_id, book_id, annotation_id,
+                   read_at, created_at)
+                   VALUES(?,?,?,0,?)''',
+                (row['user_id'], bid, aid, core.now_ms())
+            )
+        conn.commit()
+        ann = conn.execute(
+            '''SELECT a.*, u.nick AS nick FROM annotations a
+               JOIN users u ON u.id = a.user_id WHERE a.id = ?''',
+            (aid,)
+        ).fetchone()
+        return json_response(start_response, 200, {
+            'annotation': core.annotation_json(ann, user['id'])
+        })
+    finally:
+        conn.close()
+
+
+def api_delete_annotation(start_response, environ, aid):
+    conn = core.connect()
+    try:
+        user = current_user(conn, environ)
+        if not user:
+            return fail(start_response, 401, '登录已失效，请重新登录')
+        row = conn.execute(
+            '''SELECT a.user_id, b.user_id AS owner_id
+               FROM annotations a JOIN books b ON b.id = a.book_id
+               WHERE a.id = ?''',
+            (aid,)
+        ).fetchone()
+        if not row:
+            return fail(start_response, 404, '批注不存在')
+        if row['user_id'] != user['id'] and row['owner_id'] != user['id']:
+            return fail(start_response, 403, '只能删除自己的批注')
+        conn.execute('DELETE FROM annotations WHERE id = ?', (aid,))
+        conn.execute('DELETE FROM notices WHERE annotation_id = ?', (aid,))
+        conn.commit()
+        return json_response(start_response, 200, {'ok': True})
+    finally:
+        conn.close()
+
+
+def api_list_notices(start_response, environ):
+    conn = core.connect()
+    try:
+        user = current_user(conn, environ)
+        if not user:
+            return fail(start_response, 401, '登录已失效，请重新登录')
+        rows = conn.execute(
+            '''SELECT n.id, n.read_at, n.created_at, a.book_id, a.chapter_index,
+                      a.chapter_title, a.para_index, a.quote, a.body,
+                      b.title AS book_title, u.nick AS nick
+               FROM notices n
+               JOIN annotations a ON a.id = n.annotation_id
+               JOIN books b ON b.id = a.book_id
+               JOIN users u ON u.id = a.user_id
+               WHERE n.user_id = ?
+               ORDER BY n.created_at DESC LIMIT 100''',
+            (user['id'],)
+        ).fetchall()
+        unread = conn.execute(
+            'SELECT COUNT(*) AS c FROM notices WHERE user_id = ? AND read_at = 0',
+            (user['id'],)
+        ).fetchone()['c']
+        items = [{
+            'id': r['id'],
+            'bookId': r['book_id'],
+            'bookTitle': r['book_title'],
+            'chapterIndex': r['chapter_index'],
+            'chapterTitle': r['chapter_title'],
+            'paraIndex': r['para_index'],
+            'quote': r['quote'],
+            'body': r['body'],
+            'nick': r['nick'],
+            'createdAt': r['created_at'],
+            'read': bool(r['read_at']),
+        } for r in rows]
+        return json_response(start_response, 200, {'items': items, 'unread': unread})
+    finally:
+        conn.close()
+
+
+def api_read_notices(start_response, environ):
+    conn = core.connect()
+    try:
+        user = current_user(conn, environ)
+        if not user:
+            return fail(start_response, 401, '登录已失效，请重新登录')
+        conn.execute(
+            'UPDATE notices SET read_at = ? WHERE user_id = ? AND read_at = 0',
+            (core.now_ms(), user['id'])
+        )
         conn.commit()
         return json_response(start_response, 200, {'ok': True})
     finally:
@@ -329,6 +507,10 @@ def api_dispatch(method, path, environ, start_response):
         return json_response(start_response, 200, {'ok': True, 'time': core.now_ms()})
     if path == '/api/me':
         return api_me(start_response, environ)
+    if path == '/api/notices' and method == 'GET':
+        return api_list_notices(start_response, environ)
+    if path == '/api/notices/read' and method == 'POST':
+        return api_read_notices(start_response, environ)
     if path == '/api/register' and method == 'POST':
         return api_register(start_response, environ)
     if path == '/api/login' and method == 'POST':
@@ -345,6 +527,18 @@ def api_dispatch(method, path, environ, start_response):
     m = BOOK_PROGRESS_RE.match(path)
     if m and method == 'PUT':
         return api_update_progress(start_response, environ, m.group(1))
+
+    m = BOOK_ANNOTATIONS_RE.match(path)
+    if m:
+        if method == 'GET':
+            return api_list_annotations(start_response, environ, m.group(1))
+        if method == 'POST':
+            return api_create_annotation(start_response, environ, m.group(1))
+        return fail(start_response, 405, '方法不允许')
+
+    m = ANNOTATION_RE.match(path)
+    if m and method == 'DELETE':
+        return api_delete_annotation(start_response, environ, m.group(1))
 
     m = BOOK_RE.match(path)
     if m:

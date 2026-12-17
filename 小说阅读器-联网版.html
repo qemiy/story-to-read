@@ -148,6 +148,17 @@
     display:inline-block; width:0; height:0;
     font-size:0; line-height:0; vertical-align:top;
   }
+  /* 被读者划线批注过的段落 */
+  .content p.marked{
+    background:rgba(196,78,107,.10);
+    box-shadow:inset 0 -2px 0 rgba(196,78,107,.38);
+    border-radius:3px; cursor:pointer;
+  }
+  .content p.mark-flash{ animation:markFlash 1.1s ease; }
+  @keyframes markFlash{
+    0%{ background:rgba(196,78,107,.34); }
+    100%{ background:rgba(196,78,107,.10); }
+  }
 
   .progress-track{
     position:absolute; left:0; right:0; bottom:0; height:2px;
@@ -311,6 +322,49 @@
   .sheet-foot{ padding-top:16px; }
   .ghost.wide{ width:100%; }
 
+  /* ---- 段落批注 ---- */
+  .annot-quote{
+    margin:6px 0 2px; padding:12px 14px; border-radius:12px;
+    background:var(--seg); font-family:var(--reading-font);
+    font-size:13px; line-height:1.95; color:var(--soft);
+    max-height:118px; overflow:auto;
+  }
+  .annot-list{ display:flex; flex-direction:column; gap:10px; padding:12px 0 2px; max-height:32vh; overflow:auto; }
+  .annot-item{ padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--bg); }
+  .annot-item .who{ display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted); }
+  .annot-item .who b{ color:var(--accent); font-weight:600; font-size:12px; }
+  .annot-item .txt{ margin:7px 0 0; font-size:13.5px; line-height:1.8; color:var(--fg); white-space:pre-wrap; word-break:break-word; }
+  .annot-item .rm{ margin-top:8px; height:26px; font-size:11px; }
+  .annot-empty{ padding:16px 4px; font-size:12px; color:var(--muted); text-align:center; }
+  .annot-compose{ padding-top:12px; border-top:1px solid var(--line); }
+  #annotBody{
+    width:100%; resize:none; padding:12px 14px; border-radius:12px;
+    border:1px solid var(--line); background:var(--bg); color:var(--fg);
+    font-family:inherit; font-size:13.5px; line-height:1.8; outline:none;
+  }
+  #annotBody:focus{ border-color:var(--accent); }
+  .annot-actions{ display:flex; justify-content:flex-end; margin-top:10px; }
+
+  /* ---- 批注列表 / 作者提醒 ---- */
+  .mini b{ font-weight:600; }
+  .mini.accent{ color:var(--accent); border-color:rgba(196,78,107,.42); }
+  .notice-item{
+    width:100%; display:flex; flex-direction:column; gap:5px;
+    padding:12px; margin-bottom:6px; border:0; border-radius:12px;
+    background:transparent; text-align:left; cursor:pointer; color:var(--soft);
+    transition:background .16s ease;
+  }
+  .notice-item:hover{ background:var(--seg); }
+  .notice-item.unread{ background:var(--seg); }
+  .notice-item .nm{ font-size:10.5px; color:var(--muted); letter-spacing:.02em; }
+  .notice-item .nm b{ color:var(--accent); font-weight:600; }
+  .notice-item .nq{
+    font-family:var(--reading-font); font-size:12px; color:var(--muted); line-height:1.7;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .notice-item .nb{ font-size:12.5px; line-height:1.7; word-break:break-word; }
+  .notice-empty{ padding:34px 16px; text-align:center; font-size:12px; line-height:1.9; color:var(--muted); }
+
   .toast{
     position:fixed; left:50%; bottom:110px; transform:translate(-50%,10px);
     padding:10px 18px; border-radius:99px; font-size:13px; z-index:60;
@@ -462,6 +516,19 @@
   .chapter-item.on{ background:var(--seg); color:var(--accent); }
   .chapter-item .ct{ font-size:13px; line-height:1.5; word-break:break-all; }
   .chapter-item small{ font-size:10.5px; color:var(--muted); }
+  .chapter-item.draft .ct{ color:var(--muted); }
+  .chapter-item .tag{
+    display:inline-block; margin-left:6px; padding:1px 6px; border-radius:99px;
+    font-size:9.5px; letter-spacing:.06em; color:var(--accent);
+    background:var(--seg); vertical-align:1px;
+  }
+  .chapter-group{ margin-bottom:6px; }
+  .chapter-group-head{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding:8px 10px 5px; font-size:10.5px; color:var(--muted); letter-spacing:.14em;
+  }
+  .chapter-group-head b{ font-weight:600; color:var(--accent); letter-spacing:0; font-size:10.5px; }
+  .chapter-empty{ padding:4px 11px 10px; font-size:11px; line-height:1.8; color:var(--muted); }
   .editor-pane{
     flex:1; min-width:0; display:flex; flex-direction:column;
     padding:14px 18px calc(12px + env(safe-area-inset-bottom,0px));
@@ -486,11 +553,11 @@
 
   @media (max-width:760px){
     .author-body{ flex-direction:column; }
-    .chapter-pane{ width:auto; max-height:132px; border-right:0; border-bottom:1px solid var(--line); }
-    .chapter-list{ display:flex; gap:8px; padding:8px 10px; overflow-x:auto; }
+    .chapter-pane{ width:auto; max-height:178px; border-right:0; border-bottom:1px solid var(--line); }
+    .chapter-list{ display:block; padding:6px 10px; overflow-y:auto; }
     .chapter-item{
-      width:auto; flex:none; flex-direction:row; align-items:baseline; gap:7px;
-      margin-bottom:0; padding:8px 12px; max-width:66vw;
+      width:100%; flex-direction:row; align-items:baseline; gap:7px;
+      margin-bottom:2px; padding:8px 12px;
     }
     .chapter-item .ct{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .editor-pane{ padding:12px 12px calc(10px + env(safe-area-inset-bottom,0px)); }
@@ -550,6 +617,7 @@
         <p class="tagline">阅读 · 写作 双模式</p>
       </div>
       <div class="user-chip">
+        <button id="noticeBtn" class="mini accent hidden">提醒 <b id="noticeCount">0</b></button>
         <span>你好，<b id="homeNick">—</b></span>
         <button id="logoutBtn" class="mini">退出</button>
       </div>
@@ -603,6 +671,17 @@
       </ul>
     </section>
   </div>
+  <aside id="noticeDrawer" class="drawer">
+    <div class="drawer-head">
+      <div class="drawer-title">读者批注提醒</div>
+      <div class="drawer-sub" id="noticeSub">暂无提醒</div>
+      <button id="noticeClose" class="icon-btn" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="toc-list" id="noticeList"></div>
+  </aside>
+  <div id="noticeScrim" class="scrim"></div>
   <input id="authorFileInput" type="file" accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
 </div>
 
@@ -665,6 +744,10 @@
         <svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5z"/></svg>
         <span>夜间</span>
       </button>
+      <button class="act" id="btnNotes">
+        <svg viewBox="0 0 24 24"><path d="M4 5.5h16"/><path d="M4 12h10"/><path d="M4 18.5h13"/><path d="M17.5 10.5l3 3"/></svg>
+        <span>批注</span>
+      </button>
       <button class="act" id="btnSettings">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 7.5 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H1a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 2.6 8.5a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H7a1.6 1.6 0 0 0 1-1.5V2a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V8a1.6 1.6 0 0 0 1.5 1H23a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
         <span>设置</span>
@@ -683,6 +766,17 @@
       </button>
     </div>
     <div class="toc-list" id="tocList"></div>
+  </aside>
+
+  <aside id="notesDrawer" class="drawer">
+    <div class="drawer-head">
+      <div class="drawer-title">全书批注</div>
+      <div class="drawer-sub" id="notesCount">共 0 条 · 所有人可见</div>
+      <button id="notesClose" class="icon-btn" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="toc-list" id="notesList"></div>
   </aside>
 
   <section id="sheet" class="sheet">
@@ -738,6 +832,23 @@
     </div>
   </section>
 
+  <section id="annotSheet" class="sheet">
+    <div class="sheet-head">
+      <h3>段落划线批注</h3>
+      <button id="annotClose" class="icon-btn" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="annot-quote" id="annotQuote"></div>
+    <div class="annot-list" id="annotList"></div>
+    <div class="annot-compose">
+      <textarea id="annotBody" rows="3" maxlength="1000" placeholder="写下你的想法，所有人可见……"></textarea>
+      <div class="annot-actions">
+        <button id="annotSubmit" class="primary sm">发布批注</button>
+      </div>
+    </div>
+  </section>
+
   <div id="toast" class="toast"></div>
 </div>
 
@@ -764,6 +875,7 @@
     <main class="editor-pane">
       <div class="editor-tools">
         <input id="chapterTitleInput" type="text" placeholder="章节标题，例如：第一章 末班车" maxlength="60" autocomplete="off" />
+        <button id="publishBtn" class="mini" title="发布后读者才能看到本章">发布本章</button>
         <button id="moveUpBtn" class="mini" title="上移章节">↑</button>
         <button id="moveDownBtn" class="mini" title="下移章节">↓</button>
         <button id="delChapterBtn" class="mini danger" title="删除本章">删除</button>
@@ -867,6 +979,21 @@
   var chapterMeta = $('#chapterMeta');
   var chapterPct = $('#chapterPct');
   var progressFill = $('#progressFill');
+  var annotSheet = $('#annotSheet');
+  var annotQuote = $('#annotQuote');
+  var annotList = $('#annotList');
+  var annotBody = $('#annotBody');
+  var annotSubmit = $('#annotSubmit');
+  var notesDrawer = $('#notesDrawer');
+  var notesList = $('#notesList');
+  var notesCount = $('#notesCount');
+  var noticeDrawer = $('#noticeDrawer');
+  var noticeScrim = $('#noticeScrim');
+  var noticeList = $('#noticeList');
+  var noticeSub = $('#noticeSub');
+  var noticeBtn = $('#noticeBtn');
+  var noticeCount = $('#noticeCount');
+  var publishBtn = $('#publishBtn');
 
   var authorScreen = $('#author');
   var readerHome = $('#readerHome');
@@ -909,6 +1036,12 @@
   var draft = { title:'', chapters:[] };
   var draftIndex = 0;
   var freshBookId = null;
+  var annotations = [];
+  var annotParaIdx = 0;
+  var notices = [];
+  var noticeUnread = 0;
+  var noticeTimer = null;
+  var lpTimer = null, lpStart = null, lpPara = -1, suppressClick = false;
 
   /* ================= 工具 ================= */
   function esc(s){
@@ -918,6 +1051,21 @@
   }
   function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
   function pad2(n){ return (n < 10 ? '0' : '') + n; }
+
+  function fmtTime(ms){
+    var diff = Date.now() - (ms || 0);
+    if (diff < 60000) return '刚刚';
+    if (diff < 3600000) return Math.floor(diff / 60000) + ' 分钟前';
+    if (diff < 86400000) return Math.floor(diff / 3600000) + ' 小时前';
+    var d = new Date(ms);
+    return (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+  }
+
+  function publishedChapters(book){
+    return (book && book.chapters ? book.chapters : []).filter(function(ch){
+      return !ch.draft;
+    });
+  }
 
   var toastTimer = null;
   function toast(msg){
@@ -1094,7 +1242,9 @@
     if (!currentBook) return;
     currentBook.title = String(draft.title || '').trim() || '未命名书稿';
     currentBook.chapters = draft.chapters.map(function(ch){
-      return { title: ch.title || '', body: ch.body || '' };
+      var out = { title: ch.title || '', body: ch.body || '' };
+      if (ch.draft) out.draft = true;
+      return out;
     });
     currentBook.updatedAt = Date.now();
   }
@@ -1187,11 +1337,185 @@
     var ch = state.chapters[idx];
     var html = '';
     if (ch.title && ch.title !== '正文') html += '<h2>' + esc(ch.title) + '</h2>';
-    html += ch.paras.map(function(p){ return '<p>' + esc(p) + '</p>'; }).join('');
+    html += ch.paras.map(function(p, pi){
+      var marked = annotationsFor(idx, pi).length > 0;
+      return '<p data-para="' + pi + '"' + (marked ? ' class="marked"' : '') + '>' + esc(p) + '</p>';
+    }).join('');
     html += '<span class="end-mark" aria-hidden="true"></span>';
     content.innerHTML = html;
     content.style.transition = 'none';
     content.style.transform = 'none';
+  }
+
+  /* ================= 划线批注 ================= */
+  function annotationsFor(chapterIndex, paraIndex){
+    return annotations.filter(function(a){
+      return a.chapterIndex === chapterIndex && a.paraIndex === paraIndex;
+    });
+  }
+
+  function loadAnnotations(bid){
+    annotations = [];
+    if (!bid) return Promise.resolve();
+    return api('/api/books/' + bid + '/annotations').then(function(data){
+      if (currentBook && currentBook.id === bid) annotations = data.annotations || [];
+    }).catch(function(){ /* 批注加载失败不影响阅读 */ });
+  }
+
+  function refreshMarks(){
+    $$('#content p[data-para]').forEach(function(p){
+      var pi = parseInt(p.dataset.para, 10);
+      p.classList.toggle('marked', annotationsFor(state.chapterIndex, pi).length > 0);
+    });
+  }
+
+  function openAnnotSheet(paraIndex){
+    var ch = state.chapters[state.chapterIndex];
+    if (!ch || !ch.paras[paraIndex]) return;
+    annotParaIdx = paraIndex;
+    annotQuote.textContent = '“' + ch.paras[paraIndex] + '”';
+    annotBody.value = '';
+    renderAnnotList();
+    openPanel(annotSheet);
+    var p = content.querySelector('p[data-para="' + paraIndex + '"]');
+    if (p){
+      p.classList.remove('mark-flash');
+      void p.offsetWidth;
+      p.classList.add('mark-flash');
+    }
+  }
+
+  function renderAnnotList(){
+    annotList.innerHTML = '';
+    var list = annotationsFor(state.chapterIndex, annotParaIdx);
+    if (!list.length){
+      var e = document.createElement('div');
+      e.className = 'annot-empty';
+      e.textContent = '这一段还没有人批注，写下第一条吧';
+      annotList.appendChild(e);
+      return;
+    }
+    list.forEach(function(a){
+      var item = document.createElement('div');
+      item.className = 'annot-item';
+      var who = document.createElement('div');
+      who.className = 'who';
+      var name = document.createElement('span');
+      var nm = document.createElement('b');
+      nm.textContent = a.nick || '读者';
+      name.appendChild(nm);
+      name.appendChild(document.createTextNode(' · ' + fmtTime(a.createdAt)));
+      who.appendChild(name);
+      if (a.mine){
+        var rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'mini danger rm';
+        rm.textContent = '删除';
+        rm.addEventListener('click', function(){ deleteAnnotation(a); });
+        who.appendChild(rm);
+      }
+      item.appendChild(who);
+      var txt = document.createElement('p');
+      txt.className = 'txt';
+      txt.textContent = a.body || '（划了这条线）';
+      item.appendChild(txt);
+      annotList.appendChild(item);
+    });
+  }
+
+  function submitAnnotation(){
+    if (!currentBook) return;
+    var ch = state.chapters[state.chapterIndex];
+    if (!ch) return;
+    var body = annotBody.value.trim();
+    if (!body){ toast('写点想法再发布吧'); annotBody.focus(); return; }
+    annotSubmit.disabled = true;
+    annotSubmit.textContent = '发布中…';
+    api('/api/books/' + currentBook.id + '/annotations', 'POST', {
+      chapterIndex: state.chapterIndex,
+      chapterTitle: ch.title,
+      paraIndex: annotParaIdx,
+      quote: ch.paras[annotParaIdx].slice(0, 160),
+      body: body
+    }).then(function(data){
+      if (data && data.annotation) annotations.push(data.annotation);
+      annotBody.value = '';
+      refreshMarks();
+      renderAnnotList();
+      toast('已发布，所有人可见');
+    }).catch(function(err){
+      toast('发布失败：' + err.message);
+    }).then(function(){
+      annotSubmit.disabled = false;
+      annotSubmit.textContent = '发布批注';
+    });
+  }
+
+  function deleteAnnotation(a){
+    if (!window.confirm('删除这条批注？')) return;
+    api('/api/annotations/' + a.id, 'DELETE').then(function(){
+      annotations = annotations.filter(function(x){ return x.id !== a.id; });
+      refreshMarks();
+      renderAnnotList();
+      toast('已删除');
+    }).catch(function(err){
+      toast('删除失败：' + err.message);
+    });
+  }
+
+  function resolveAnnotChapter(a){
+    var direct = state.chapters[a.chapterIndex];
+    if (!direct) return clamp(a.chapterIndex, 0, state.chapters.length - 1);
+    if (!a.chapterTitle || direct.title === a.chapterTitle) return a.chapterIndex;
+    for (var i = 0; i < state.chapters.length; i++){
+      if (state.chapters[i].title === a.chapterTitle) return i;
+    }
+    return clamp(a.chapterIndex, 0, state.chapters.length - 1);
+  }
+
+  function buildNotesDrawer(){
+    notesCount.textContent = '共 ' + annotations.length + ' 条 · 所有人可见';
+    notesList.innerHTML = '';
+    if (!annotations.length){
+      var e = document.createElement('div');
+      e.className = 'notice-empty';
+      e.textContent = '还没有人划线。回到正文，长按任意段落即可写下第一条批注。';
+      notesList.appendChild(e);
+      return;
+    }
+    var sorted = annotations.slice().sort(function(a, b){
+      return a.chapterIndex - b.chapterIndex || a.paraIndex - b.paraIndex
+        || a.createdAt - b.createdAt;
+    });
+    var frag = document.createDocumentFragment();
+    sorted.forEach(function(a){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'notice-item';
+      var nm = document.createElement('span');
+      nm.className = 'nm';
+      var nb = document.createElement('b');
+      nb.textContent = a.nick || '读者';
+      nm.appendChild(nb);
+      nm.appendChild(document.createTextNode(' · ' + (a.chapterTitle || '正文') + ' · ' + fmtTime(a.createdAt)));
+      var q = document.createElement('span');
+      q.className = 'nq';
+      q.textContent = '“' + (a.quote || '') + '”';
+      var bd = document.createElement('span');
+      bd.className = 'nb';
+      bd.textContent = a.body || '（仅划线）';
+      b.appendChild(nm);
+      b.appendChild(q);
+      b.appendChild(bd);
+      b.addEventListener('click', function(){
+        closePanels();
+        hideBars();
+        openChapter(resolveAnnotChapter(a), 0);
+        openAnnotSheet(a.paraIndex);
+      });
+      frag.appendChild(b);
+    });
+    notesList.appendChild(frag);
   }
 
   function paginate(){
@@ -1315,16 +1639,20 @@
   }
 
   function anyPanelOpen(){
-    return tocEl.classList.contains('show') || sheetEl.classList.contains('show');
+    return tocEl.classList.contains('show') || sheetEl.classList.contains('show')
+      || annotSheet.classList.contains('show') || notesDrawer.classList.contains('show');
   }
   function closePanels(){
     tocEl.classList.remove('show');
     sheetEl.classList.remove('show');
+    annotSheet.classList.remove('show');
+    notesDrawer.classList.remove('show');
     scrim.classList.remove('show');
   }
   function openPanel(el){
     closePanels();
     if (el === tocEl) buildToc();
+    if (el === notesDrawer) buildNotesDrawer();
     el.classList.add('show');
     scrim.classList.add('show');
   }
@@ -1363,7 +1691,12 @@
     authorScreen.classList.add('hidden');
     reader.classList.remove('hidden');
     applySettings();
+    annotations = [];
     openChapter(chIdx || 0, ratio || 0);
+    loadAnnotations(currentBook ? currentBook.id : '').then(function(){
+      if (reader.classList.contains('hidden')) return;
+      refreshMarks();
+    });
     showBars();
     clearTimeout(autoHideTimer);
     autoHideTimer = setTimeout(function(){
@@ -1451,6 +1784,9 @@
     setHomeMode('reader');
     applySettings();
     refreshBooks();
+    loadNotices();
+    clearInterval(noticeTimer);
+    noticeTimer = setInterval(loadNotices, 60000);
   }
 
   function refreshBooks(){
@@ -1463,11 +1799,106 @@
     });
   }
 
+  /* ================= 作者提醒 ================= */
+  function loadNotices(){
+    if (!token) return Promise.resolve();
+    return api('/api/notices').then(function(data){
+      notices = data.items || [];
+      noticeUnread = data.unread || 0;
+      updateNoticeBadge();
+    }).catch(function(){ /* 提醒加载失败不打扰 */ });
+  }
+
+  function updateNoticeBadge(){
+    noticeCount.textContent = noticeUnread > 99 ? '99+' : noticeUnread;
+    noticeCount.classList.toggle('hidden', !noticeUnread);
+    noticeBtn.classList.toggle('hidden', !notices.length);
+  }
+
+  function renderNotices(){
+    noticeSub.textContent = noticeUnread
+      ? noticeUnread + ' 条未读 · 读者的划线与评论'
+      : (notices.length ? '共 ' + notices.length + ' 条，都已读过' : '暂无提醒');
+    noticeList.innerHTML = '';
+    if (!notices.length){
+      var e = document.createElement('div');
+      e.className = 'notice-empty';
+      e.textContent = '还没有读者在你的书上划线或评论。发布章节后，读者的批注会出现在这里。';
+      noticeList.appendChild(e);
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    notices.forEach(function(n){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'notice-item' + (n.read ? '' : ' unread');
+      var nm = document.createElement('span');
+      nm.className = 'nm';
+      var who = document.createElement('b');
+      who.textContent = n.nick || '读者';
+      nm.appendChild(who);
+      nm.appendChild(document.createTextNode(
+        ' 在《' + (n.bookTitle || '未命名书稿') + '》'
+        + (n.chapterTitle ? ' · ' + n.chapterTitle : '')
+        + ' · ' + fmtTime(n.createdAt)
+      ));
+      var q = document.createElement('span');
+      q.className = 'nq';
+      q.textContent = '“' + (n.quote || '') + '”';
+      var bd = document.createElement('span');
+      bd.className = 'nb';
+      bd.textContent = n.body ? n.body : '（只是划了这条线）';
+      b.appendChild(nm);
+      b.appendChild(q);
+      b.appendChild(bd);
+      b.addEventListener('click', function(){ openNotice(n); });
+      frag.appendChild(b);
+    });
+    noticeList.appendChild(frag);
+  }
+
+  function openNotices(){
+    renderNotices();
+    noticeDrawer.classList.add('show');
+    noticeScrim.classList.add('show');
+    api('/api/notices/read', 'POST', {}).then(function(){
+      noticeUnread = 0;
+      notices.forEach(function(n){ n.read = true; });
+      updateNoticeBadge();
+      renderNotices();
+    }).catch(function(){});
+  }
+
+  function closeNotices(){
+    noticeDrawer.classList.remove('show');
+    noticeScrim.classList.remove('show');
+  }
+
+  function openNotice(n){
+    closeNotices();
+    var book = null;
+    books.forEach(function(b){ if (b.id === n.bookId) book = b; });
+    if (!book){
+      toast('这本书已经被删除了');
+      return;
+    }
+    readBook(book, n.chapterIndex);
+    loadAnnotations(book.id).then(function(){
+      if (reader.classList.contains('hidden')) return;
+      refreshMarks();
+      openAnnotSheet(n.paraIndex);
+    });
+  }
+
   function forceLogout(){
     saveToken('', null);
     account = { nick:'' };
     currentBook = null;
     books = [];
+    notices = [];
+    noticeUnread = 0;
+    clearInterval(noticeTimer);
+    updateNoticeBadge();
     reader.classList.add('hidden');
     authorScreen.classList.add('hidden');
     importScreen.classList.add('hidden');
@@ -1482,6 +1913,10 @@
     account = { nick:'' };
     currentBook = null;
     books = [];
+    notices = [];
+    noticeUnread = 0;
+    clearInterval(noticeTimer);
+    updateNoticeBadge();
     authScreen.classList.remove('hidden');
     importScreen.classList.add('hidden');
     authorScreen.classList.add('hidden');
@@ -1495,13 +1930,13 @@
 
   /* ================= 书籍数据 ================= */
   function bookWordCount(book){
-    return (book.chapters || []).reduce(function(a, ch){
+    return publishedChapters(book).reduce(function(a, ch){
       return a + countChars(ch.title) + countChars(ch.body);
     }, 0);
   }
 
   function bookReadPercent(book){
-    var chapters = book.chapters || [];
+    var chapters = publishedChapters(book);
     if (!chapters.length) return 0;
     var p = book.progress || {};
     var i = clamp(p.chapterIndex || 0, 0, chapters.length - 1);
@@ -1509,7 +1944,16 @@
     return clamp(((i + r) / chapters.length) * 100, 0, 100);
   }
 
+  // 读者书架只统计已发布章节；作者自己则看全部章节
   function bookHasContent(book){
+    var t = String(book.title || '').trim();
+    if (t && t !== '未命名书稿') return true;
+    return publishedChapters(book).some(function(ch){
+      return (ch.title || '').trim() || (ch.body || '').trim();
+    });
+  }
+
+  function bookHasAnyContent(book){
     var t = String(book.title || '').trim();
     if (t && t !== '未命名书稿') return true;
     return (book.chapters || []).some(function(ch){
@@ -1537,7 +1981,7 @@
         bt.textContent = book.title || '未命名书稿';
         var bm = document.createElement('span');
         bm.className = 'bm';
-        bm.textContent = (book.chapters || []).length + ' 章 · ' + bookWordCount(book) + ' 字'
+        bm.textContent = publishedChapters(book).length + ' 章 · ' + bookWordCount(book) + ' 字'
           + (!book.mine && book.owner ? ' · ' + book.owner : '');
         var bp = document.createElement('span');
         bp.className = 'bp';
@@ -1569,7 +2013,9 @@
       rt.textContent = book.title || '未命名书稿';
       var rm = document.createElement('span');
       rm.className = 'bm';
-      rm.textContent = (book.chapters || []).length + ' 章 · ' + bookWordCount(book) + ' 字';
+      var draftNum = (book.chapters || []).filter(function(ch){ return ch.draft; }).length;
+      rm.textContent = publishedChapters(book).length + ' 章 · ' + bookWordCount(book) + ' 字'
+        + (draftNum ? ' · 草稿 ' + draftNum : '');
       info.appendChild(rt);
       info.appendChild(rm);
       info.addEventListener('click', function(){ editBook(book); });
@@ -1587,10 +2033,16 @@
     });
   }
 
+  function hasPublishedChapter(book){
+    return publishedChapters(book).some(function(ch){
+      return (ch.title || '').trim() || (ch.body || '').trim();
+    });
+  }
+
   function createBook(){
     api('/api/books', 'POST', {
       title: '未命名书稿',
-      chapters: [{ title:'', body:'' }]
+      chapters: [{ title:'', body:'', draft:true }]
     }).then(function(data){
       var book = data.book;
       books.unshift(book);
@@ -1609,28 +2061,34 @@
     draft = {
       title: book.title || '',
       chapters: (book.chapters || []).map(function(ch){
-        return { title: ch.title || '', body: ch.body || '' };
+        var out = { title: ch.title || '', body: ch.body || '' };
+        if (ch.draft) out.draft = true;
+        return out;
       })
     };
-    if (!draft.chapters.length) draft.chapters = [{ title:'', body:'' }];
+    if (!draft.chapters.length) draft.chapters = [{ title:'', body:'', draft:true }];
     draftIndex = 0;
     openAuthor();
   }
 
-  function readBook(book){
-    if (!bookHasContent(book)){
-      toast('这本书还没有内容');
+  function readBook(book, chapterIndex){
+    if (!hasPublishedChapter(book)){
+      toast('这本书还没有已发布章节');
       return;
     }
     currentBook = book;
     bookToState(book);
-    var p = book.progress || {};
     readerReturnTo = 'shelf';
-    enterReader(p.chapterIndex || 0, p.ratio || 0);
+    var p = book.progress || {};
+    if (typeof chapterIndex === 'number'){
+      enterReader(chapterIndex, 0);
+    } else {
+      enterReader(p.chapterIndex || 0, p.ratio || 0);
+    }
   }
 
   function bookToState(book){
-    var chapters = (book.chapters || []).map(function(ch, i){
+    var chapters = publishedChapters(book).map(function(ch, i){
       var title = String(ch.title || '').trim() || ('第' + (i + 1) + '章');
       var paras = String(ch.body || '').split('\n')
         .map(function(s){ return s.trim(); })
@@ -1643,7 +2101,7 @@
       };
     });
     if (!chapters.length){
-      chapters = [{ title:'第1章', paras:['（本章暂无正文）'], chars: 10 }];
+      chapters = [{ title:'第1章', paras:['（本书暂无已发布章节）'], chars: 10 }];
     }
     state.title = String(book.title || '').trim() || '未命名书稿';
     state.chapters = chapters;
@@ -1784,14 +2242,55 @@
 
   function renderChapterList(){
     chapterListEl.innerHTML = '';
-    var frag = document.createDocumentFragment();
+    var published = [], drafts = [];
     draft.chapters.forEach(function(ch, i){
+      (ch.draft ? drafts : published).push(i);
+    });
+    appendChapterGroup('已发布', published, false);
+    appendChapterGroup('草稿箱', drafts, true);
+    var active = chapterListEl.querySelector('.chapter-item.on');
+    if (active && active.scrollIntoView){
+      active.scrollIntoView({ block:'nearest', inline:'nearest' });
+    }
+  }
+
+  function appendChapterGroup(label, indexes, isDraft){
+    var group = document.createElement('div');
+    group.className = 'chapter-group';
+    var head = document.createElement('div');
+    head.className = 'chapter-group-head';
+    var l = document.createElement('span');
+    l.textContent = label;
+    var n = document.createElement('b');
+    n.textContent = indexes.length;
+    head.appendChild(l);
+    head.appendChild(n);
+    group.appendChild(head);
+
+    if (!indexes.length){
+      var empty = document.createElement('div');
+      empty.className = 'chapter-empty';
+      empty.textContent = isDraft
+        ? '草稿只有你自己看得到，点「发布本章」后读者才能读。'
+        : '还没有发布的章节。';
+      group.appendChild(empty);
+    }
+
+    indexes.forEach(function(i, pos){
+      var ch = draft.chapters[i];
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chapter-item' + (i === draftIndex ? ' on' : '');
+      b.className = 'chapter-item' + (i === draftIndex ? ' on' : '') + (isDraft ? ' draft' : '');
       var t = document.createElement('span');
       t.className = 'ct';
-      t.textContent = chapterLabel(ch, i);
+      t.textContent = (ch.title || '').trim()
+        || (isDraft ? '未命名草稿' : ('第' + (pos + 1) + '章'));
+      if (isDraft){
+        var tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = '草稿';
+        t.appendChild(tag);
+      }
       var c = document.createElement('small');
       c.textContent = countChars(ch.body) + ' 字';
       b.appendChild(t);
@@ -1802,13 +2301,10 @@
         loadChapterIntoEditor(i);
         saveSoon();
       });
-      frag.appendChild(b);
+      group.appendChild(b);
     });
-    chapterListEl.appendChild(frag);
-    var active = chapterListEl.children[draftIndex];
-    if (active && active.scrollIntoView){
-      active.scrollIntoView({ block:'nearest', inline:'nearest' });
-    }
+
+    chapterListEl.appendChild(group);
   }
 
   function loadChapterIntoEditor(i){
@@ -1817,8 +2313,11 @@
     chapterTitleInput.value = ch.title || '';
     chapterBodyEl.value = ch.body || '';
     chapterWordsEl.textContent = countChars(ch.body) + ' 字';
-    $('#moveUpBtn').disabled = i === 0;
-    $('#moveDownBtn').disabled = i === draft.chapters.length - 1;
+    publishBtn.textContent = ch.draft ? '发布本章' : '转为草稿';
+    var prev = draft.chapters[i - 1];
+    var next = draft.chapters[i + 1];
+    $('#moveUpBtn').disabled = !prev || !!prev.draft !== !!ch.draft;
+    $('#moveDownBtn').disabled = !next || !!next.draft !== !!ch.draft;
     $('#delChapterBtn').disabled = draft.chapters.length <= 1;
   }
 
@@ -1839,13 +2338,7 @@
         && ((ch.title || '').trim() || (ch.body || '').trim())){
       freshBookId = null;
     }
-    var item = chapterListEl.children[draftIndex];
-    if (item){
-      var t = item.querySelector('.ct');
-      var c = item.querySelector('small');
-      if (t) t.textContent = chapterLabel(ch, draftIndex);
-      if (c) c.textContent = countChars(ch.body) + ' 字';
-    }
+    renderChapterList();
     updateAuthorCounts();
     saveStateEl.textContent = '保存中…';
     saveSoon();
@@ -1867,7 +2360,7 @@
   function closeAuthor(){
     var book = currentBook;
     commitDraftToBook();
-    var isFreshEmpty = !!book && freshBookId === book.id && !bookHasContent(book);
+    var isFreshEmpty = !!book && freshBookId === book.id && !bookHasAnyContent(book);
     freshBookId = null;
     authorScreen.classList.add('hidden');
     importScreen.classList.remove('hidden');
@@ -1907,13 +2400,14 @@
   }
 
   function addChapter(){
-    draft.chapters.push({ title:'', body:'' });
+    draft.chapters.push({ title:'', body:'', draft:true });
     draftIndex = draft.chapters.length - 1;
     renderChapterList();
     loadChapterIntoEditor(draftIndex);
     updateAuthorCounts();
     chapterTitleInput.focus();
     saveNow();
+    toast('新章节已放进草稿箱');
   }
 
   function deleteChapter(){
@@ -1932,6 +2426,7 @@
   function moveChapter(dir){
     var to = draftIndex + dir;
     if (to < 0 || to >= draft.chapters.length) return;
+    if (!!draft.chapters[to].draft !== !!draft.chapters[draftIndex].draft) return;
     var tmp = draft.chapters[draftIndex];
     draft.chapters[draftIndex] = draft.chapters[to];
     draft.chapters[to] = tmp;
@@ -1939,6 +2434,18 @@
     renderChapterList();
     loadChapterIntoEditor(draftIndex);
     saveNow();
+  }
+
+  function togglePublish(){
+    var ch = draft.chapters[draftIndex];
+    if (!ch) return;
+    ch.draft = !ch.draft;
+    renderChapterList();
+    loadChapterIntoEditor(draftIndex);
+    updateAuthorCounts();
+    saveStateEl.textContent = '保存中…';
+    saveNow();
+    toast(ch.draft ? '已转为草稿，读者看不到' : '已发布，读者现在可以读到');
   }
 
   function importTextToBook(text, name){
@@ -1962,8 +2469,9 @@
 
   function previewBook(){
     if (!currentBook) return;
-    if (!draft.chapters.length || !draft.chapters.some(function(ch){ return (ch.body || '').trim(); })){
-      toast('先写一点正文再试读吧');
+    var published = publishedChapters(currentBook);
+    if (!published.some(function(ch){ return (ch.body || '').trim(); })){
+      toast('先发布至少一章正文再试读');
       return;
     }
     commitDraftToBook();
@@ -2019,6 +2527,7 @@
     $('#authorBack').addEventListener('click', closeAuthor);
     $('#previewBtn').addEventListener('click', previewBook);
     $('#addChapterBtn').addEventListener('click', addChapter);
+    $('#publishBtn').addEventListener('click', togglePublish);
     $('#delChapterBtn').addEventListener('click', deleteChapter);
     $('#moveUpBtn').addEventListener('click', function(){ moveChapter(-1); });
     $('#moveDownBtn').addEventListener('click', function(){ moveChapter(1); });
@@ -2032,12 +2541,47 @@
 
     // 阅读器交互
     pageArea.addEventListener('click', function(e){
+      if (suppressClick){ suppressClick = false; return; }
       if (anyPanelOpen()) return;
       if (pageArea.dataset.swiped === '1'){ pageArea.dataset.swiped = ''; return; }
       var x = e.clientX / window.innerWidth;
       if (x < 0.3) prevPage();
       else if (x > 0.7) nextPage();
       else toggleBars();
+    });
+
+    // 段落划线：长按任意段落打开批注，点击已划线段落查看大家的评论
+    content.addEventListener('pointerdown', function(e){
+      var p = e.target.closest ? e.target.closest('p[data-para]') : null;
+      if (!p) return;
+      lpPara = parseInt(p.dataset.para, 10);
+      lpStart = { x:e.clientX, y:e.clientY };
+      clearTimeout(lpTimer);
+      lpTimer = setTimeout(function(){
+        lpTimer = null;
+        suppressClick = true;
+        openAnnotSheet(lpPara);
+      }, 480);
+    });
+    content.addEventListener('pointermove', function(e){
+      if (!lpTimer) return;
+      if (Math.abs(e.clientX - lpStart.x) > 8 || Math.abs(e.clientY - lpStart.y) > 8){
+        clearTimeout(lpTimer);
+        lpTimer = null;
+      }
+    });
+    function cancelLongPress(){
+      if (lpTimer){ clearTimeout(lpTimer); lpTimer = null; }
+    }
+    content.addEventListener('pointerup', cancelLongPress);
+    content.addEventListener('pointercancel', cancelLongPress);
+    content.addEventListener('pointerleave', cancelLongPress);
+    content.addEventListener('click', function(e){
+      if (suppressClick){ suppressClick = false; return; }
+      var p = e.target.closest ? e.target.closest('p.marked[data-para]') : null;
+      if (!p) return;
+      e.stopPropagation();
+      openAnnotSheet(parseInt(p.dataset.para, 10));
     });
 
     var startPt = null;
@@ -2070,12 +2614,21 @@
     });
     $('#tocClose').addEventListener('click', closePanels);
     $('#sheetClose').addEventListener('click', closePanels);
+    $('#notesClose').addEventListener('click', closePanels);
+    $('#annotClose').addEventListener('click', closePanels);
+    annotSubmit.addEventListener('click', submitAnnotation);
+    $('#btnNotes').addEventListener('click', function(){ openPanel(notesDrawer); });
     scrim.addEventListener('click', closePanels);
     $('#backToShelfBtn').addEventListener('click', function(){
       closePanels();
       readerReturnTo = 'shelf';
       backToShelf();
     });
+
+    // 作者提醒
+    noticeBtn.addEventListener('click', openNotices);
+    $('#noticeClose').addEventListener('click', closeNotices);
+    noticeScrim.addEventListener('click', closeNotices);
 
     // 设置项
     function setFontSize(v){
@@ -2111,8 +2664,12 @@
 
     // 键盘
     document.addEventListener('keydown', function(e){
-      if (reader.classList.contains('hidden')) return;
+      if (reader.classList.contains('hidden')){
+        if (e.key === 'Escape') closeNotices();
+        return;
+      }
       if (e.key === 'Escape'){ closePanels(); hideBars(); return; }
+      if (e.target && e.target.id === 'annotBody') return;
       if (anyPanelOpen()) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' '){
         e.preventDefault(); nextPage();
