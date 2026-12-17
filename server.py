@@ -78,6 +78,7 @@ def init_db():
             book_id TEXT NOT NULL,
             chapter_index INTEGER NOT NULL DEFAULT 0,
             ratio REAL NOT NULL DEFAULT 0,
+            read_chapters TEXT NOT NULL DEFAULT '[]',
             PRIMARY KEY (user_id, book_id)
         );
         CREATE TABLE IF NOT EXISTS annotations(
@@ -102,6 +103,10 @@ def init_db():
         );
         CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id);
         ''')
+        # 旧库补列：已读章节列表
+        cols = [r[1] for r in conn.execute('PRAGMA table_info(progress)').fetchall()]
+        if 'read_chapters' not in cols:
+            conn.execute("ALTER TABLE progress ADD COLUMN read_chapters TEXT NOT NULL DEFAULT '[]'")
         conn.commit()
     finally:
         conn.close()
@@ -143,12 +148,22 @@ def book_json(row, viewer_id=None):
     else:
         chapter_index, ratio = row['progress_chapter'], row['progress_ratio']
 
+    read_list = []
+    if 'my_read' in keys and row['my_read']:
+        try:
+            raw = json.loads(row['my_read'])
+            if isinstance(raw, list):
+                read_list = sorted({int(x) for x in raw if str(x).isdigit()})
+        except Exception:
+            read_list = []
+
     return {
         'id': row['id'],
         'title': row['title'],
         'chapters': chapters,
         'draftCount': draft_count,
         'progress': {'chapterIndex': chapter_index, 'ratio': ratio},
+        'readChapters': read_list,
         'updatedAt': row['updated_at'],
         'owner': row['owner_nick'] if 'owner_nick' in keys else '',
         'mine': mine,
@@ -279,7 +294,8 @@ class Handler(BaseHTTPRequestHandler):
                 rows = conn.execute(
                     '''SELECT b.*, u.nick AS owner_nick,
                               p.chapter_index AS my_chapter,
-                              p.ratio AS my_ratio
+                              p.ratio AS my_ratio,
+                              p.read_chapters AS my_read
                        FROM books b
                        JOIN users u ON u.id = b.user_id
                        LEFT JOIN progress p
@@ -480,16 +496,39 @@ class Handler(BaseHTTPRequestHandler):
             row = conn.execute('SELECT id FROM books WHERE id = ?', (bid,)).fetchone()
             if not row:
                 return self.fail(404, '书稿不存在')
+
+            read_set = set()
+            prev = conn.execute(
+                'SELECT read_chapters FROM progress WHERE user_id = ? AND book_id = ?',
+                (user['id'], bid)
+            ).fetchone()
+            if prev and prev['read_chapters']:
+                try:
+                    for x in json.loads(prev['read_chapters']):
+                        read_set.add(int(x))
+                except Exception:
+                    pass
+            incoming = data.get('readChapters')
+            if isinstance(incoming, list):
+                for x in incoming:
+                    try:
+                        read_set.add(int(x))
+                    except (TypeError, ValueError):
+                        pass
+            read_set.add(chapter_index)
+            read_json = json.dumps(sorted(read_set))
+
             conn.execute(
-                '''INSERT INTO progress(user_id, book_id, chapter_index, ratio)
-                   VALUES(?,?,?,?)
+                '''INSERT INTO progress(user_id, book_id, chapter_index, ratio, read_chapters)
+                   VALUES(?,?,?,?,?)
                    ON CONFLICT(user_id, book_id) DO UPDATE SET
                      chapter_index = excluded.chapter_index,
-                     ratio = excluded.ratio''',
-                (user['id'], bid, chapter_index, ratio)
+                     ratio = excluded.ratio,
+                     read_chapters = excluded.read_chapters''',
+                (user['id'], bid, chapter_index, ratio, read_json)
             )
             conn.commit()
-            return self.send_json(200, {'ok': True})
+            return self.send_json(200, {'ok': True, 'readChapters': sorted(read_set)})
         finally:
             conn.close()
 
