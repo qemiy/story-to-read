@@ -93,7 +93,7 @@
   .primary:hover{ transform:translateY(-1px); box-shadow:0 12px 26px rgba(160,90,45,.30); }
   .tip{ margin:2px 0 0; font-size:11.5px; line-height:1.9; color:var(--muted); }
   body.dragging #importScreen::after{
-    content:"松手导入 txt 文件"; position:fixed; inset:14px; z-index:9;
+    content:"松手导入 txt / docx 文件"; position:fixed; inset:14px; z-index:9;
     border:2px dashed var(--accent); border-radius:20px;
     display:grid; place-items:center; font-size:15px; color:var(--accent);
     background:rgba(106,14,45,.05); pointer-events:none;
@@ -589,11 +589,11 @@
       <div class="book-list" id="authorShelf"></div>
       <div class="empty hidden" id="authorEmpty">
         <span class="big">还没有书稿</span>
-        <span>新建一本开始写，或把 txt 导入并自动拆章</span>
+        <span>新建一本开始写，或把 txt / docx 导入并自动拆章</span>
       </div>
       <div class="author-actions">
         <button id="newBookBtn2" class="primary">新建书稿</button>
-        <button id="importTxtBtn" class="ghost">从 txt 导入并拆章</button>
+        <button id="importTxtBtn" class="ghost">从 txt / docx 导入并拆章</button>
         <button id="sampleBtn" class="ghost">看示例</button>
       </div>
       <ul class="author-tips">
@@ -603,7 +603,7 @@
       </ul>
     </section>
   </div>
-  <input id="authorFileInput" type="file" accept=".txt,text/plain" hidden />
+  <input id="authorFileInput" type="file" accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
 </div>
 
 <!-- ================= 阅读器 ================= -->
@@ -1681,6 +1681,101 @@
     fr.readAsArrayBuffer(file);
   }
 
+  /* ---------- docx 解析（纯前端，无外部依赖） ---------- */
+  function unzipEntry(buf, wantName){
+    var u8 = new Uint8Array(buf), dv = new DataView(buf);
+    var eocd = -1;
+    var min = Math.max(0, u8.length - 22 - 65535);
+    for (var i = u8.length - 22; i >= min; i--){
+      if (dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('不是有效的 docx 文件');
+    var count = dv.getUint16(eocd + 10, true);
+    var p = dv.getUint32(eocd + 16, true);
+    for (var n = 0; n < count; n++){
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      var method = dv.getUint16(p + 10, true);
+      var compSize = dv.getUint32(p + 20, true);
+      var nameLen = dv.getUint16(p + 28, true);
+      var extraLen = dv.getUint16(p + 30, true);
+      var commentLen = dv.getUint16(p + 32, true);
+      var localOff = dv.getUint32(p + 42, true);
+      var name = new TextDecoder('utf-8').decode(u8.subarray(p + 46, p + 46 + nameLen));
+      if (name === wantName){
+        var lNameLen = dv.getUint16(localOff + 26, true);
+        var lExtraLen = dv.getUint16(localOff + 28, true);
+        var start = localOff + 30 + lNameLen + lExtraLen;
+        return { method: method, bytes: u8.subarray(start, start + compSize) };
+      }
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return null;
+  }
+
+  function inflateRawBytes(bytes){
+    if (typeof DecompressionStream === 'undefined'){
+      return Promise.reject(new Error('当前浏览器不支持解压 docx，请用新版 Chrome / Edge 打开'));
+    }
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).arrayBuffer().then(function(ab){ return new Uint8Array(ab); });
+  }
+
+  function decodeEntities(str){
+    return str
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&#(\d+);/g, function(_, d){ return String.fromCharCode(parseInt(d, 10)); })
+      .replace(/&#x([0-9a-fA-F]+);/g, function(_, h){ return String.fromCharCode(parseInt(h, 16)); })
+      .replace(/&amp;/g, '&');
+  }
+
+  function xmlToParagraphs(xml){
+    var paras = xml.split(/<\/w:p>/);
+    var out = [];
+    paras.forEach(function(seg){
+      var s = seg
+        .replace(/<w:tab[^>]*\/>/g, '\t')
+        .replace(/<w:br[^>]*\/>/g, '\n')
+        .replace(/<w:cr[^>]*\/>/g, '\n')
+        .replace(/<[^>]+>/g, '');
+      s = decodeEntities(s).replace(/[ \t]+$/g, '').trim();
+      if (s) out.push(s);
+    });
+    return out.join('\n');
+  }
+
+  function docxToText(buf){
+    var entry = unzipEntry(buf, 'word/document.xml');
+    if (!entry) return Promise.reject(new Error('docx 里没有找到正文'));
+    var bytesP;
+    if (entry.method === 0) bytesP = Promise.resolve(entry.bytes);
+    else if (entry.method === 8) bytesP = inflateRawBytes(entry.bytes);
+    else return Promise.reject(new Error('docx 使用了不支持的压缩方式'));
+    return bytesP.then(function(bytes){
+      return xmlToParagraphs(new TextDecoder('utf-8').decode(bytes));
+    });
+  }
+
+  function readImportFile(file, cb){
+    if (!file) return;
+    if (/\.docx$/i.test(file.name || '')){
+      var fr = new FileReader();
+      fr.onload = function(){
+        docxToText(fr.result).then(function(text){
+          if (!text.trim()){ toast('docx 里没有可用的正文'); return; }
+          cb(text, file.name || '');
+        }).catch(function(err){
+          toast('读取 docx 失败：' + err.message);
+        });
+      };
+      fr.readAsArrayBuffer(file);
+      return;
+    }
+    readTextFile(file, cb);
+  }
+
   /* ================= 作者模式 ================= */
   function chapterLabel(ch, i){
     var t = (ch.title || '').trim();
@@ -1912,7 +2007,7 @@
     $('#authorFileInput').addEventListener('change', function(e){
       var f = e.target.files && e.target.files[0];
       e.target.value = '';
-      readTextFile(f, function(text, filename){
+      readImportFile(f, function(text, filename){
         importTextToBook(text, filename.replace(/\.[^.]+$/, ''));
       });
     });
