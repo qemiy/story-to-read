@@ -388,6 +388,31 @@
   }
   #annotBody:focus{ border-color:var(--accent); }
   .annot-actions{ display:flex; justify-content:flex-end; margin-top:10px; }
+  .annot-reply{
+    margin-top:8px; padding:8px 10px; border-radius:10px;
+    background:var(--seg); font-size:12.5px; line-height:1.75; color:var(--soft);
+    word-break:break-word;
+  }
+  .annot-reply b{ color:var(--accent); font-weight:600; }
+  .author-note{
+    padding:12px; margin-bottom:10px; border:1px solid var(--line);
+    border-radius:12px; background:var(--panel);
+  }
+  .author-note .an-meta{ font-size:11px; color:var(--muted); }
+  .author-note .an-meta b{ color:var(--accent); font-weight:600; font-size:12px; }
+  .author-note .an-quote{
+    margin:7px 0 6px; font-family:var(--reading-font); font-size:12px;
+    line-height:1.75; color:var(--muted); word-break:break-word;
+  }
+  .author-note .an-body{ font-size:13.5px; line-height:1.8; color:var(--fg); word-break:break-word; white-space:pre-wrap; }
+  .author-note .an-form{ display:flex; gap:8px; margin-top:10px; }
+  .author-note .an-form input{
+    flex:1; min-width:0; height:36px; padding:0 12px; border-radius:10px;
+    border:1px solid var(--line); background:var(--bg); color:var(--fg);
+    font-family:inherit; font-size:13px; outline:none;
+  }
+  .author-note .an-form input:focus{ border-color:var(--accent); }
+  .author-note .an-form button{ flex:none; height:36px; padding:0 14px; }
 
   /* ---- 批注列表 / 作者提醒 ---- */
   .mini b{ font-weight:600; }
@@ -921,6 +946,7 @@
     <input id="bookNameInput" type="text" placeholder="书名" maxlength="40" autocomplete="off" />
     <span class="author-count" id="bookCount">0 字</span>
     <button id="previewBtn" class="primary sm">试读</button>
+    <button id="authorNotesBtn" class="mini">段评 <b id="authorNotesCount">0</b></button>
   </header>
 
   <div class="author-body">
@@ -951,6 +977,17 @@
       </div>
     </main>
   </div>
+  <aside id="authorNotesDrawer" class="drawer">
+    <div class="drawer-head">
+      <div class="drawer-title">本书段评</div>
+      <div class="drawer-sub" id="authorNotesSub">共 0 条 · 所有人可见</div>
+      <button id="authorNotesClose" class="icon-btn" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="toc-list" id="authorNotesList"></div>
+  </aside>
+  <div id="authorNotesScrim" class="scrim"></div>
 </div>
 
 <script>
@@ -1059,6 +1096,11 @@
   var noticeCount = $('#noticeCount');
   var publishBtn = $('#publishBtn');
   var draftBanner = $('#draftBanner');
+  var authorNotesDrawer = $('#authorNotesDrawer');
+  var authorNotesScrim = $('#authorNotesScrim');
+  var authorNotesList = $('#authorNotesList');
+  var authorNotesSub = $('#authorNotesSub');
+  var authorNotesCache = [];
 
   var authorScreen = $('#author');
   var readerHome = $('#readerHome');
@@ -1503,6 +1545,15 @@
       txt.className = 'txt';
       txt.textContent = a.body || '（划了这条线）';
       item.appendChild(txt);
+      if (a.reply){
+        var rp = document.createElement('div');
+        rp.className = 'annot-reply';
+        var rb = document.createElement('b');
+        rb.textContent = '作者回复：';
+        rp.appendChild(rb);
+        rp.appendChild(document.createTextNode(a.reply));
+        item.appendChild(rp);
+      }
       annotList.appendChild(item);
     });
   }
@@ -1591,6 +1642,15 @@
       b.appendChild(nm);
       b.appendChild(q);
       b.appendChild(bd);
+      if (a.reply){
+        var rp = document.createElement('span');
+        rp.className = 'annot-reply';
+        var rb = document.createElement('b');
+        rb.textContent = '作者回复：';
+        rp.appendChild(rb);
+        rp.appendChild(document.createTextNode(a.reply));
+        b.appendChild(rp);
+      }
       b.addEventListener('click', function(){
         closePanels();
         hideBars();
@@ -2025,6 +2085,127 @@
       frag.appendChild(b);
     });
     noticeList.appendChild(frag);
+  }
+
+  function authorBookId(){
+    return (currentBook && currentBook.id) || freshBookId || null;
+  }
+
+  function refreshAuthorNotes(renderNow){
+    var bid = authorBookId();
+    var badge = $('#authorNotesCount');
+    if (!bid){
+      authorNotesCache = [];
+      if (badge) badge.textContent = '0';
+      if (renderNow) renderAuthorNotes();
+      return Promise.resolve([]);
+    }
+    return api('/api/books/' + bid + '/annotations').then(function(data){
+      authorNotesCache = (data && data.annotations) || [];
+      if (badge) badge.textContent = String(authorNotesCache.length);
+      if (renderNow) renderAuthorNotes();
+      return authorNotesCache;
+    }).catch(function(){ return []; });
+  }
+
+  function renderAuthorNotes(){
+    authorNotesList.innerHTML = '';
+    authorNotesSub.textContent = '共 ' + authorNotesCache.length + ' 条 · 所有人可见';
+    if (!authorNotesCache.length){
+      var e = document.createElement('div');
+      e.className = 'notice-empty';
+      e.textContent = '还没有读者划线。读者长按正文段落即可写下批注。';
+      authorNotesList.appendChild(e);
+      return;
+    }
+    var sorted = authorNotesCache.slice().sort(function(a, b){
+      return a.chapterIndex - b.chapterIndex || a.paraIndex - b.paraIndex
+        || a.createdAt - b.createdAt;
+    });
+    var frag = document.createDocumentFragment();
+    sorted.forEach(function(a){
+      var item = document.createElement('div');
+      item.className = 'author-note';
+
+      var meta = document.createElement('div');
+      meta.className = 'an-meta';
+      var nb = document.createElement('b');
+      nb.textContent = a.nick || '读者';
+      meta.appendChild(nb);
+      meta.appendChild(document.createTextNode(
+        ' · ' + (a.chapterTitle || '正文') + ' · ' + fmtTime(a.createdAt)
+      ));
+      item.appendChild(meta);
+
+      var quote = document.createElement('div');
+      quote.className = 'an-quote';
+      quote.textContent = '“' + (a.quote || '') + '”';
+      item.appendChild(quote);
+
+      var body = document.createElement('div');
+      body.className = 'an-body';
+      body.textContent = a.body || '（仅划线）';
+      item.appendChild(body);
+
+      if (a.reply){
+        var rp = document.createElement('div');
+        rp.className = 'annot-reply';
+        var rb = document.createElement('b');
+        rb.textContent = '我的回复：';
+        rp.appendChild(rb);
+        rp.appendChild(document.createTextNode(a.reply));
+        item.appendChild(rp);
+      }
+
+      var form = document.createElement('div');
+      form.className = 'an-form';
+      var input = document.createElement('input');
+      input.type = 'text';
+      input.maxLength = 1000;
+      input.placeholder = a.reply ? '修改回复…' : '回复这条段评…';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mini primary';
+      btn.textContent = a.reply ? '修改' : '回复';
+      btn.addEventListener('click', function(){ submitAuthorReply(a, input, btn); });
+      input.addEventListener('keydown', function(ev){
+        if (ev.key === 'Enter') submitAuthorReply(a, input, btn);
+      });
+      form.appendChild(input);
+      form.appendChild(btn);
+      item.appendChild(form);
+
+      frag.appendChild(item);
+    });
+    authorNotesList.appendChild(frag);
+  }
+
+  function submitAuthorReply(a, input, btn){
+    var text = input.value.trim();
+    if (!text){ toast('写点内容再回复'); input.focus(); return; }
+    btn.disabled = true;
+    btn.textContent = '发送中…';
+    api('/api/annotations/' + a.id + '/reply', 'POST', { reply: text }).then(function(data){
+      a.reply = (data && data.annotation && data.annotation.reply) || text;
+      renderAuthorNotes();
+      toast('回复已发布，所有人可见');
+    }).catch(function(err){
+      btn.disabled = false;
+      btn.textContent = '回复';
+      toast('回复失败：' + err.message);
+    });
+  }
+
+  function openAuthorNotes(){
+    refreshAuthorNotes(true).then(function(){
+      authorNotesDrawer.classList.add('show');
+      authorNotesScrim.classList.add('show');
+    });
+  }
+
+  function closeAuthorNotes(){
+    authorNotesDrawer.classList.remove('show');
+    authorNotesScrim.classList.remove('show');
   }
 
   function openNotices(){
@@ -2527,9 +2708,11 @@
     updateAuthorCounts();
     saveStateEl.textContent = '已自动保存';
     applySettings();
+    refreshAuthorNotes(false);
   }
 
   function closeAuthor(){
+    closeAuthorNotes();
     var book = currentBook;
     commitDraftToBook();
     var isFreshEmpty = !!book && freshBookId === book.id && !bookHasAnyContent(book);
@@ -2980,6 +3163,9 @@
     noticeBtn.addEventListener('click', openNotices);
     $('#noticeClose').addEventListener('click', closeNotices);
     noticeScrim.addEventListener('click', closeNotices);
+    $('#authorNotesBtn').addEventListener('click', openAuthorNotes);
+    $('#authorNotesClose').addEventListener('click', closeAuthorNotes);
+    authorNotesScrim.addEventListener('click', closeAuthorNotes);
 
     // 设置项
     function setFontSize(v){
