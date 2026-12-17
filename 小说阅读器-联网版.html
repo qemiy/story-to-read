@@ -534,6 +534,14 @@
     padding:14px 18px calc(12px + env(safe-area-inset-bottom,0px));
   }
   .editor-tools{ display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+  .draft-banner{
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    margin:0 0 10px; padding:9px 12px; border-radius:11px;
+    background:var(--seg); border:1px dashed rgba(196,78,107,.45);
+    font-size:12px; line-height:1.7; color:var(--soft);
+  }
+  .draft-banner b{ color:var(--accent); font-weight:600; }
+  .draft-banner .primary.sm{ height:32px; padding:0 14px; font-size:12.5px; flex:none; }
   #chapterTitleInput{
     flex:1; min-width:0; height:36px; padding:0 12px; border-radius:10px;
     border:1px solid var(--line); background:var(--panel); color:var(--fg);
@@ -873,6 +881,10 @@
     </aside>
 
     <main class="editor-pane">
+      <div class="draft-banner hidden" id="draftBanner">
+        <span>本章在<b>草稿箱</b>，读者看不到。</span>
+        <button id="draftPublishBtn" class="primary sm">立即发布</button>
+      </div>
       <div class="editor-tools">
         <input id="chapterTitleInput" type="text" placeholder="章节标题，例如：第一章 末班车" maxlength="60" autocomplete="off" />
         <button id="publishBtn" class="mini" title="发布后读者才能看到本章">发布本章</button>
@@ -994,6 +1006,7 @@
   var noticeBtn = $('#noticeBtn');
   var noticeCount = $('#noticeCount');
   var publishBtn = $('#publishBtn');
+  var draftBanner = $('#draftBanner');
 
   var authorScreen = $('#author');
   var readerHome = $('#readerHome');
@@ -2314,6 +2327,8 @@
     chapterBodyEl.value = ch.body || '';
     chapterWordsEl.textContent = countChars(ch.body) + ' 字';
     publishBtn.textContent = ch.draft ? '发布本章' : '转为草稿';
+    publishBtn.classList.toggle('accent', !!ch.draft);
+    draftBanner.classList.toggle('hidden', !ch.draft);
     var prev = draft.chapters[i - 1];
     var next = draft.chapters[i + 1];
     $('#moveUpBtn').disabled = !prev || !!prev.draft !== !!ch.draft;
@@ -2528,6 +2543,7 @@
     $('#previewBtn').addEventListener('click', previewBook);
     $('#addChapterBtn').addEventListener('click', addChapter);
     $('#publishBtn').addEventListener('click', togglePublish);
+    $('#draftPublishBtn').addEventListener('click', togglePublish);
     $('#delChapterBtn').addEventListener('click', deleteChapter);
     $('#moveUpBtn').addEventListener('click', function(){ moveChapter(-1); });
     $('#moveDownBtn').addEventListener('click', function(){ moveChapter(1); });
