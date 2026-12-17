@@ -302,6 +302,12 @@
   .toc-item.on{ color:var(--accent); font-weight:600; background:var(--seg); }
   .toc-index{ font-size:11px; color:var(--muted); min-width:22px; flex:none; }
   .toc-item.on .toc-index{ color:var(--accent); }
+  .toc-item.read{ color:var(--muted); }
+  .toc-item.read .toc-title{ opacity:.72; }
+  .toc-done{
+    flex:none; font-size:10.5px; letter-spacing:.06em;
+    color:var(--accent2); opacity:.75;
+  }
   .toc-title{ flex:1; line-height:1.5; word-break:break-all; }
 
   .sheet{
@@ -1081,7 +1087,7 @@
 
   /* ================= 状态 ================= */
   var settings = { theme:'paper', fontSize:18, lineHeight:1.85, font:'song', anim:'slide', pageMode:'slide' };
-  var state = { title:'', chapters:[], chapterIndex:0, totalChars:0 };
+  var state = { title:'', chapters:[], chapterIndex:0, totalChars:0, read:{} };
   var pageW = 0, pageH = 0, pageCount = 1, pageIndex = 0;
   var lastLightTheme = 'paper';
   var hintShown = false;
@@ -1303,7 +1309,8 @@
     progressTimer = setTimeout(function(){
       api('/api/books/' + id + '/progress', 'PUT', {
         chapterIndex: chapterIndex,
-        ratio: ratio
+        ratio: ratio,
+        readChapters: Object.keys(state.read || {}).map(Number)
       }).catch(function(){ /* 进度同步失败不打扰阅读 */ });
     }, 1000);
   }
@@ -1651,6 +1658,7 @@
   function openChapter(idx, ratio){
     idx = clamp(idx, 0, state.chapters.length - 1);
     state.chapterIndex = idx;
+    if (state.read) state.read[idx] = 1;
     renderChapter(idx);
     paginate();
     if (settings.pageMode === 'scroll'){
@@ -1805,8 +1813,9 @@
     tocList.innerHTML = '';
     var frag = document.createDocumentFragment();
     state.chapters.forEach(function(ch, i){
+      var isRead = !!(state.read && state.read[i]) && i !== state.chapterIndex;
       var b = document.createElement('button');
-      b.className = 'toc-item' + (i === state.chapterIndex ? ' on' : '');
+      b.className = 'toc-item' + (i === state.chapterIndex ? ' on' : '') + (isRead ? ' read' : '');
       var idx = document.createElement('span');
       idx.className = 'toc-index';
       idx.textContent = i + 1;
@@ -1815,6 +1824,12 @@
       title.textContent = ch.title || '正文';
       b.appendChild(idx);
       b.appendChild(title);
+      if (isRead){
+        var done = document.createElement('span');
+        done.className = 'toc-done';
+        done.textContent = '已读';
+        b.appendChild(done);
+      }
       b.addEventListener('click', function(){
         closePanels();
         hideBars();
@@ -1835,6 +1850,10 @@
     reader.classList.remove('hidden');
     applySettings();
     annotations = [];
+    state.read = {};
+    if (currentBook && currentBook.readChapters && currentBook.readChapters.length){
+      currentBook.readChapters.forEach(function(i){ state.read[i] = 1; });
+    }
     openChapter(chIdx || 0, ratio || 0);
     loadAnnotations(currentBook ? currentBook.id : '').then(function(){
       if (reader.classList.contains('hidden')) return;
