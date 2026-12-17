@@ -6,12 +6,23 @@
 <meta name="theme-color" content="#F7E9D9" />
 <title>小说阅读器 · 联网版</title>
 <style>
+  @font-face{
+    font-family:'NR Serif'; font-weight:400; font-style:normal; font-display:swap;
+    src:local("Noto Serif CJK SC"), local("Noto Serif SC"),
+        url("https://qemiy.github.io/story-to-read/fonts/noto-serif-sc-sub.woff2") format("woff2");
+  }
+  @font-face{
+    font-family:'NR Sans'; font-weight:400; font-style:normal; font-display:swap;
+    src:local("Noto Sans CJK SC"), local("Noto Sans SC"),
+        url("https://qemiy.github.io/story-to-read/fonts/noto-sans-sc-sub.woff2") format("woff2");
+  }
+
   :root{
     --bg:#F7E9D9; --fg:#3A1F14; --soft:rgba(58,31,20,.74); --muted:rgba(58,31,20,.46);
     --panel:#FCF4E9; --line:rgba(58,31,20,.13); --bar:rgba(247,233,217,.94);
     --accent:#6A0E2D; --accent2:#C44E6B; --seg:rgba(106,14,45,.07);
     --fs:18px; --lh:1.85;
-    --reading-font:"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC","Noto Serif SC","SimSun","宋体",serif;
+    --reading-font:"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC","Noto Serif SC","SimSun","宋体","NR Serif",serif;
     --side:34px; --maxw:760px;
   }
   @media (max-width:640px){ :root{ --side:22px; } }
@@ -956,9 +967,9 @@
   };
 
   var FONTS = {
-    song:'"Songti SC","STSong","Source Han Serif SC","Source Han Serif CN","Noto Serif CJK SC","Noto Serif SC","Noto Serif","SimSun","宋体",serif',
-    hei:'"PingFang SC","Heiti SC","HarmonyOS Sans SC","Source Han Sans SC","Source Han Sans CN","Noto Sans CJK SC","Noto Sans SC","Noto Sans","Microsoft YaHei","Droid Sans Fallback","黑体",sans-serif',
-    kai:'"Kaiti SC","STKaiti","KaiTi","楷体","Kaiti TC","Songti SC","Noto Serif CJK SC","Noto Serif SC",serif'
+    song:'"Songti SC","STSong","Source Han Serif SC","Source Han Serif CN","Noto Serif CJK SC","Noto Serif SC","Noto Serif","SimSun","宋体","NR Serif",serif',
+    hei:'"PingFang SC","Heiti SC","HarmonyOS Sans SC","Source Han Sans SC","Source Han Sans CN","Noto Sans CJK SC","Noto Sans SC","Noto Sans","Microsoft YaHei","Droid Sans Fallback","黑体","NR Sans",sans-serif',
+    kai:'"Kaiti SC","STKaiti","KaiTi","楷体","Kaiti TC","Songti SC","Noto Serif CJK SC","NR Serif",serif'
   };
 
   var SAMPLE = [
