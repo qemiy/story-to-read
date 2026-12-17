@@ -11,13 +11,13 @@
     --panel:#FCF4E9; --line:rgba(58,31,20,.13); --bar:rgba(247,233,217,.94);
     --accent:#6A0E2D; --accent2:#C44E6B; --seg:rgba(106,14,45,.07);
     --fs:18px; --lh:1.85;
-    --reading-font:"Songti SC","Source Han Serif SC","Noto Serif SC",STSong,SimSun,serif;
+    --reading-font:"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC","Noto Serif SC","SimSun","宋体",serif;
     --side:34px; --maxw:760px;
   }
   @media (max-width:640px){ :root{ --side:22px; } }
 
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body{ height:100%; margin:0; }
+  html,body{ height:100%; margin:0; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body{
     overflow:hidden; background:var(--bg); color:var(--fg);
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
@@ -956,9 +956,9 @@
   };
 
   var FONTS = {
-    song:'"Songti SC","Source Han Serif SC","Noto Serif SC",STSong,SimSun,serif',
-    hei:'"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",sans-serif',
-    kai:'"Kaiti SC","STKaiti",KaiTi,"楷体",serif'
+    song:'"Songti SC","STSong","Source Han Serif SC","Source Han Serif CN","Noto Serif CJK SC","Noto Serif SC","Noto Serif","SimSun","宋体",serif',
+    hei:'"PingFang SC","Heiti SC","HarmonyOS Sans SC","Source Han Sans SC","Source Han Sans CN","Noto Sans CJK SC","Noto Sans SC","Noto Sans","Microsoft YaHei","Droid Sans Fallback","黑体",sans-serif',
+    kai:'"Kaiti SC","STKaiti","KaiTi","楷体","Kaiti TC","Songti SC","Noto Serif CJK SC","Noto Serif SC",serif'
   };
 
   var SAMPLE = [
