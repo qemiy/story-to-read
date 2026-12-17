@@ -57,6 +57,7 @@ def init_db():
             nick TEXT NOT NULL UNIQUE,
             salt TEXT NOT NULL,
             hash TEXT NOT NULL,
+            is_admin INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS sessions(
@@ -110,6 +111,9 @@ def init_db():
         cols = [r[1] for r in conn.execute('PRAGMA table_info(progress)').fetchall()]
         if 'read_chapters' not in cols:
             conn.execute("ALTER TABLE progress ADD COLUMN read_chapters TEXT NOT NULL DEFAULT '[]'")
+        ucols = [r[1] for r in conn.execute('PRAGMA table_info(users)').fetchall()]
+        if 'is_admin' not in ucols:
+            conn.execute('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0')
         # 旧库补列：作者回复
         acols = [r[1] for r in conn.execute('PRAGMA table_info(annotations)').fetchall()]
         if 'reply' not in acols:
@@ -292,9 +296,12 @@ class Handler(BaseHTTPRequestHandler):
                 user = self.current_user(conn)
                 if not user:
                     return self.fail(401, '登录已失效，请重新登录')
-                return self.send_json(200, {'nick': user['nick']})
+                return self.send_json(200, {'nick': user['nick'], 'admin': bool(user['is_admin'])})
             finally:
                 conn.close()
+
+        if path == '/api/admin/users':
+            return self.api_admin_users()
 
         if path == '/api/books':
             conn = connect()
@@ -401,6 +408,28 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             conn.close()
 
+    def api_admin_users(self):
+        conn = connect()
+        try:
+            user = self.current_user(conn)
+            if not user:
+                return self.fail(401, '登录已失效，请重新登录')
+            if not user['is_admin']:
+                return self.fail(403, '仅管理员可查看')
+            rows = conn.execute(
+                '''SELECT u.nick, u.created_at,
+                          (SELECT COUNT(*) FROM books b WHERE b.user_id = u.id) AS book_count
+                   FROM users u ORDER BY u.created_at'''
+            ).fetchall()
+            items = [{
+                'nick': r['nick'],
+                'createdAt': r['created_at'],
+                'books': r['book_count'],
+            } for r in rows]
+            return self.send_json(200, {'total': len(items), 'users': items})
+        finally:
+            conn.close()
+
     def api_login(self):
         data = self.read_json()
         nick = str(data.get('nick') or '').strip()
@@ -421,7 +450,10 @@ class Handler(BaseHTTPRequestHandler):
                 (token, row['id'], now_ms())
             )
             conn.commit()
-            return self.send_json(200, {'token': token, 'nick': row['nick']})
+            return self.send_json(200, {
+                'token': token, 'nick': row['nick'],
+                'admin': bool(row['is_admin'])
+            })
         finally:
             conn.close()
 

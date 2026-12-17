@@ -433,6 +433,13 @@
   }
   .notice-item .nb{ font-size:12.5px; line-height:1.7; word-break:break-word; }
   .notice-empty{ padding:34px 16px; text-align:center; font-size:12px; line-height:1.9; color:var(--muted); }
+  .admin-row{
+    width:100%; display:flex; flex-direction:column; gap:4px;
+    padding:11px 12px; margin-bottom:6px; border-radius:12px; background:var(--seg);
+  }
+  .admin-row .nm{ font-size:11px; color:var(--muted); letter-spacing:.02em; }
+  .admin-row .nm b{ font-size:13.5px; color:var(--fg); font-weight:600; }
+  .admin-row .nb{ font-size:11.5px; color:var(--muted); }
 
   .toast{
     position:fixed; left:50%; bottom:110px; transform:translate(-50%,10px);
@@ -694,6 +701,7 @@
         <p class="tagline">阅读 · 写作 双模式</p>
       </div>
       <div class="user-chip">
+        <button id="adminBtn" class="mini hidden">用户</button>
         <button id="noticeBtn" class="mini accent hidden">提醒 <b id="noticeCount">0</b></button>
         <span>你好，<b id="homeNick">—</b></span>
         <button id="logoutBtn" class="mini">退出</button>
@@ -759,6 +767,17 @@
     <div class="toc-list" id="noticeList"></div>
   </aside>
   <div id="noticeScrim" class="scrim"></div>
+  <aside id="adminUsersDrawer" class="drawer">
+    <div class="drawer-head">
+      <div class="drawer-title">注册用户</div>
+      <div class="drawer-sub" id="adminUsersSub">加载中…</div>
+      <button id="adminUsersClose" class="icon-btn" aria-label="关闭">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="toc-list" id="adminUsersList"></div>
+  </aside>
+  <div id="adminUsersScrim" class="scrim"></div>
   <input id="authorFileInput" type="file" accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
 </div>
 
@@ -1094,6 +1113,12 @@
   var noticeSub = $('#noticeSub');
   var noticeBtn = $('#noticeBtn');
   var noticeCount = $('#noticeCount');
+  var adminBtn = $('#adminBtn');
+  var adminUsersDrawer = $('#adminUsersDrawer');
+  var adminUsersScrim = $('#adminUsersScrim');
+  var adminUsersList = $('#adminUsersList');
+  var adminUsersSub = $('#adminUsersSub');
+  var meAdmin = false;
   var publishBtn = $('#publishBtn');
   var draftBanner = $('#draftBanner');
   var authorNotesDrawer = $('#authorNotesDrawer');
@@ -1988,7 +2013,7 @@
       nick: nick, password: pass
     }).then(function(data){
       saveToken(data.token, data.nick);
-      enterApp(data.nick);
+      enterApp(data.nick, data.admin);
       toast(authMode === 'register' ? '注册成功，欢迎你' : '欢迎回来');
     }).catch(function(err){
       toast(err.status ? err.message : '无法连接服务器，请先运行 py server.py');
@@ -1998,8 +2023,10 @@
     });
   }
 
-  function enterApp(nick){
+  function enterApp(nick, admin){
     account = { nick: nick };
+    meAdmin = !!admin;
+    adminBtn.classList.toggle('hidden', !meAdmin);
     homeNick.textContent = nick;
     authScreen.classList.add('hidden');
     authorScreen.classList.add('hidden');
@@ -2225,6 +2252,63 @@
     noticeScrim.classList.remove('show');
   }
 
+  /* ================= 管理员：注册用户 ================= */
+  function openAdminUsers(){
+    adminUsersSub.textContent = '加载中…';
+    adminUsersList.innerHTML = '';
+    adminUsersDrawer.classList.add('show');
+    adminUsersScrim.classList.add('show');
+    api('/api/admin/users').then(function(data){
+      renderAdminUsers(data);
+    }).catch(function(err){
+      adminUsersSub.textContent = '加载失败';
+      var e = document.createElement('div');
+      e.className = 'notice-empty';
+      e.textContent = err.status === 403 ? '只有管理员可以查看注册用户。' : (err.message || '加载失败');
+      adminUsersList.appendChild(e);
+    });
+  }
+
+  function renderAdminUsers(data){
+    var list = (data && data.users) || [];
+    adminUsersSub.textContent = '共 ' + (data && data.total != null ? data.total : list.length) + ' 位注册用户';
+    adminUsersList.innerHTML = '';
+    if (!list.length){
+      var e = document.createElement('div');
+      e.className = 'notice-empty';
+      e.textContent = '还没有注册用户。';
+      adminUsersList.appendChild(e);
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    list.forEach(function(u, i){
+      var d = new Date(u.createdAt || 0);
+      var row = document.createElement('div');
+      row.className = 'admin-row';
+      var nm = document.createElement('span');
+      nm.className = 'nm';
+      nm.appendChild(document.createTextNode('#' + (i + 1) + ' '));
+      var who = document.createElement('b');
+      who.textContent = u.nick || '—';
+      nm.appendChild(who);
+      nm.appendChild(document.createTextNode(
+        ' · ' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate()
+      ));
+      var bd = document.createElement('span');
+      bd.className = 'nb';
+      bd.textContent = u.books ? ('书稿 ' + u.books + ' 本') : '还没有书稿';
+      row.appendChild(nm);
+      row.appendChild(bd);
+      frag.appendChild(row);
+    });
+    adminUsersList.appendChild(frag);
+  }
+
+  function closeAdminUsers(){
+    adminUsersDrawer.classList.remove('show');
+    adminUsersScrim.classList.remove('show');
+  }
+
   function openNotice(n){
     closeNotices();
     var book = null;
@@ -2248,6 +2332,9 @@
     books = [];
     notices = [];
     noticeUnread = 0;
+    meAdmin = false;
+    adminBtn.classList.add('hidden');
+    closeAdminUsers();
     clearInterval(noticeTimer);
     updateNoticeBadge();
     reader.classList.add('hidden');
@@ -2266,6 +2353,9 @@
     books = [];
     notices = [];
     noticeUnread = 0;
+    meAdmin = false;
+    adminBtn.classList.add('hidden');
+    closeAdminUsers();
     clearInterval(noticeTimer);
     updateNoticeBadge();
     authScreen.classList.remove('hidden');
@@ -3163,6 +3253,9 @@
     noticeBtn.addEventListener('click', openNotices);
     $('#noticeClose').addEventListener('click', closeNotices);
     noticeScrim.addEventListener('click', closeNotices);
+    adminBtn.addEventListener('click', openAdminUsers);
+    $('#adminUsersClose').addEventListener('click', closeAdminUsers);
+    adminUsersScrim.addEventListener('click', closeAdminUsers);
     $('#authorNotesBtn').addEventListener('click', openAuthorNotes);
     $('#authorNotesClose').addEventListener('click', closeAuthorNotes);
     authorNotesScrim.addEventListener('click', closeAuthorNotes);
@@ -3265,7 +3358,7 @@
 
     if (token){
       api('/api/me').then(function(data){
-        enterApp(data.nick);
+        enterApp(data.nick, data.admin);
       }).catch(function(err){
         saveToken('', null);
         setAuthMode('login');

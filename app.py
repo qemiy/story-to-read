@@ -148,7 +148,7 @@ def api_register(start_response, environ):
             (token, cur.lastrowid, core.now_ms())
         )
         conn.commit()
-        return json_response(start_response, 200, {'token': token, 'nick': nick})
+        return json_response(start_response, 200, {'token': token, 'nick': nick, 'admin': False})
     finally:
         conn.close()
 
@@ -173,7 +173,10 @@ def api_login(start_response, environ):
             (token, row['id'], core.now_ms())
         )
         conn.commit()
-        return json_response(start_response, 200, {'token': token, 'nick': row['nick']})
+        return json_response(start_response, 200, {
+            'token': token, 'nick': row['nick'],
+            'admin': bool(row['is_admin'])
+        })
     finally:
         conn.close()
 
@@ -196,7 +199,32 @@ def api_me(start_response, environ):
         user = current_user(conn, environ)
         if not user:
             return fail(start_response, 401, '登录已失效，请重新登录')
-        return json_response(start_response, 200, {'nick': user['nick']})
+        return json_response(start_response, 200, {
+            'nick': user['nick'], 'admin': bool(user['is_admin'])
+        })
+    finally:
+        conn.close()
+
+
+def api_admin_users(start_response, environ):
+    conn = core.connect()
+    try:
+        user = current_user(conn, environ)
+        if not user:
+            return fail(start_response, 401, '登录已失效，请重新登录')
+        if not user['is_admin']:
+            return fail(start_response, 403, '仅管理员可查看')
+        rows = conn.execute(
+            '''SELECT u.nick, u.created_at,
+                      (SELECT COUNT(*) FROM books b WHERE b.user_id = u.id) AS book_count
+               FROM users u ORDER BY u.created_at'''
+        ).fetchall()
+        items = [{
+            'nick': r['nick'],
+            'createdAt': r['created_at'],
+            'books': r['book_count'],
+        } for r in rows]
+        return json_response(start_response, 200, {'total': len(items), 'users': items})
     finally:
         conn.close()
 
@@ -567,6 +595,8 @@ def api_dispatch(method, path, environ, start_response):
         return json_response(start_response, 200, {'ok': True, 'time': core.now_ms()})
     if path == '/api/me':
         return api_me(start_response, environ)
+    if path == '/api/admin/users' and method == 'GET':
+        return api_admin_users(start_response, environ)
     if path == '/api/notices' and method == 'GET':
         return api_list_notices(start_response, environ)
     if path == '/api/notices/read' and method == 'POST':
