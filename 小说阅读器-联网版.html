@@ -2761,21 +2761,20 @@
     var dragDx = 0;
     var dragBase = 0;
 
-    pageArea.addEventListener('pointerdown', function(e){
-      if (anyPanelOpen() || settings.pageMode === 'scroll') return;
-      dragStart = { x:e.clientX, y:e.clientY };
+    function dragBegin(x, y){
+      dragStart = { x:x, y:y };
       dragging = false;
       dragDx = 0;
       dragBase = -(pageIndex * (pageW + COL_GAP));
       pageArea.dataset.swiped = '';
-    });
+    }
 
-    pageArea.addEventListener('pointermove', function(e){
-      if (!dragStart || anyPanelOpen() || settings.pageMode === 'scroll') return;
-      var dx = e.clientX - dragStart.x;
-      var dy = e.clientY - dragStart.y;
+    function dragMove(x, y){
+      if (!dragStart) return false;
+      var dx = x - dragStart.x;
+      var dy = y - dragStart.y;
       if (!dragging){
-        if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.15) return;
+        if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.15) return false;
         dragging = true;
         clearTimeout(lpTimer);
         lpTimer = null;
@@ -2787,24 +2786,39 @@
       var d = dx;
       if ((dx < 0 && limitNext) || (dx > 0 && limitPrev)) d = dx * 0.3;
       content.style.transform = 'translate3d(' + (dragBase + d) + 'px,0,0)';
-    });
+      return true;
+    }
 
-    function endDrag(){
+    function finishDrag(){
       if (!dragStart) return;
       dragStart = null;
       if (!dragging) return;
       dragging = false;
       var threshold = Math.min(130, Math.max(48, pageW * 0.18));
-      if (dragDx < -threshold && pageIndex < pageCount - 1){
-        pageIndex++;
-        applyPage(true);
-        updateHUD();
-        saveSoon();
-      } else if (dragDx > threshold && pageIndex > 0){
-        pageIndex--;
-        applyPage(true);
-        updateHUD();
-        saveSoon();
+      if (dragDx < -threshold){
+        if (pageIndex < pageCount - 1){
+          pageIndex++;
+          applyPage(true);
+          updateHUD();
+          saveSoon();
+        } else if (state.chapterIndex < state.chapters.length - 1){
+          openChapter(state.chapterIndex + 1, 0);
+        } else {
+          applyPage(true);
+          toast('已经是最后一页了');
+        }
+      } else if (dragDx > threshold){
+        if (pageIndex > 0){
+          pageIndex--;
+          applyPage(true);
+          updateHUD();
+          saveSoon();
+        } else if (state.chapterIndex > 0){
+          openChapter(state.chapterIndex - 1, 1);
+        } else {
+          applyPage(true);
+          toast('已经是第一页了');
+        }
       } else {
         applyPage(true);
       }
@@ -2812,11 +2826,52 @@
       suppressClick = true;
     }
 
-    pageArea.addEventListener('pointerup', endDrag);
-    pageArea.addEventListener('pointercancel', function(){
-      if (dragging){ dragging = false; dragStart = null; applyPage(true); }
-      else dragStart = null;
+    function cancelDrag(){
+      dragStart = null;
+      if (dragging){ dragging = false; applyPage(true); }
+    }
+
+    // 鼠标：拖动跟手
+    pageArea.addEventListener('pointerdown', function(e){
+      if (e.pointerType === 'touch') return;
+      if (anyPanelOpen() || settings.pageMode === 'scroll') return;
+      dragBegin(e.clientX, e.clientY);
     });
+    pageArea.addEventListener('pointermove', function(e){
+      if (e.pointerType === 'touch') return;
+      if (anyPanelOpen() || settings.pageMode === 'scroll') return;
+      dragMove(e.clientX, e.clientY);
+    });
+    pageArea.addEventListener('pointerup', function(e){
+      if (e.pointerType === 'touch') return;
+      finishDrag();
+    });
+    pageArea.addEventListener('pointercancel', function(e){
+      if (e.pointerType === 'touch') return;
+      cancelDrag();
+    });
+
+    // 手机：touch 事件兜底（部分手机浏览器 / 微信内嵌不支持 pointer 拖动）
+    pageArea.addEventListener('touchstart', function(e){
+      if (anyPanelOpen() || settings.pageMode === 'scroll' || e.touches.length !== 1) return;
+      dragBegin(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive:true });
+    pageArea.addEventListener('touchmove', function(e){
+      if (anyPanelOpen() || settings.pageMode === 'scroll' || !dragStart) return;
+      var t = e.touches[0];
+      if (!t) return;
+      if (dragMove(t.clientX, t.clientY)){
+        if (e.cancelable) e.preventDefault();
+      }
+    }, { passive:false });
+    pageArea.addEventListener('touchend', function(){
+      if (settings.pageMode === 'scroll') return;
+      finishDrag();
+    }, { passive:true });
+    pageArea.addEventListener('touchcancel', function(){
+      if (settings.pageMode === 'scroll') return;
+      cancelDrag();
+    }, { passive:true });
 
     // 上下滑动模式：滚动即可阅读，滚到章末继续滑进入下一章
     var scrollTick = false;
