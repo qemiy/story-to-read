@@ -36,6 +36,7 @@ BOOK_RE = re.compile(r'^/api/books/([A-Za-z0-9_-]{4,64})$')
 BOOK_PROGRESS_RE = re.compile(r'^/api/books/([A-Za-z0-9_-]{4,64})/progress$')
 BOOK_ANNOTATIONS_RE = re.compile(r'^/api/books/([A-Za-z0-9_-]{4,64})/annotations$')
 ANNOTATION_RE = re.compile(r'^/api/annotations/(\d{1,12})$')
+ANNOTATION_REPLY_RE = re.compile(r'^/api/annotations/(\d{1,12})/reply$')
 
 
 # ---------------------------------------------------------------- 数据库
@@ -89,6 +90,8 @@ def init_db():
             para_index INTEGER NOT NULL,
             quote TEXT NOT NULL DEFAULT '',
             body TEXT NOT NULL DEFAULT '',
+            reply TEXT NOT NULL DEFAULT '',
+            reply_at INTEGER NOT NULL DEFAULT 0,
             user_id INTEGER NOT NULL,
             created_at INTEGER NOT NULL
         );
@@ -107,6 +110,12 @@ def init_db():
         cols = [r[1] for r in conn.execute('PRAGMA table_info(progress)').fetchall()]
         if 'read_chapters' not in cols:
             conn.execute("ALTER TABLE progress ADD COLUMN read_chapters TEXT NOT NULL DEFAULT '[]'")
+        # 旧库补列：作者回复
+        acols = [r[1] for r in conn.execute('PRAGMA table_info(annotations)').fetchall()]
+        if 'reply' not in acols:
+            conn.execute("ALTER TABLE annotations ADD COLUMN reply TEXT NOT NULL DEFAULT ''")
+        if 'reply_at' not in acols:
+            conn.execute('ALTER TABLE annotations ADD COLUMN reply_at INTEGER NOT NULL DEFAULT 0')
         conn.commit()
     finally:
         conn.close()
@@ -205,6 +214,8 @@ def annotation_json(row, viewer_id=None):
         'paraIndex': row['para_index'],
         'quote': row['quote'],
         'body': row['body'],
+        'reply': row['reply'] if 'reply' in keys else '',
+        'replyAt': row['reply_at'] if 'reply_at' in keys else 0,
         'nick': row['nick'] if 'nick' in keys else '',
         'createdAt': row['created_at'],
         'mine': bool(viewer_id is not None and row['user_id'] == viewer_id),
@@ -333,6 +344,9 @@ class Handler(BaseHTTPRequestHandler):
         m = BOOK_ANNOTATIONS_RE.match(path)
         if m:
             return self.api_create_annotation(m.group(1))
+        m = ANNOTATION_REPLY_RE.match(path)
+        if m:
+            return self.api_reply_annotation(int(m.group(1)))
         return self.fail(404, '接口不存在')
 
     def do_PUT(self):
@@ -662,6 +676,38 @@ class Handler(BaseHTTPRequestHandler):
             conn.execute('DELETE FROM notices WHERE annotation_id = ?', (aid,))
             conn.commit()
             return self.send_json(200, {'ok': True})
+        finally:
+            conn.close()
+
+    def api_reply_annotation(self, aid):
+        data = self.read_json()
+        reply = str(data.get('reply') or data.get('body') or '').strip()[:1000]
+        conn = connect()
+        try:
+            user = self.current_user(conn)
+            if not user:
+                return self.fail(401, '登录已失效，请重新登录')
+            row = conn.execute(
+                '''SELECT a.user_id, a.book_id, b.user_id AS owner_id
+                   FROM annotations a JOIN books b ON b.id = a.book_id
+                   WHERE a.id = ?''',
+                (aid,)
+            ).fetchone()
+            if not row:
+                return self.fail(404, '批注不存在')
+            if row['owner_id'] != user['id']:
+                return self.fail(403, '只有作者可以回复')
+            conn.execute(
+                'UPDATE annotations SET reply = ?, reply_at = ? WHERE id = ?',
+                (reply, now_ms() if reply else 0, aid)
+            )
+            conn.commit()
+            ann = conn.execute(
+                '''SELECT a.*, u.nick AS nick FROM annotations a
+                   JOIN users u ON u.id = a.user_id WHERE a.id = ?''',
+                (aid,)
+            ).fetchone()
+            return self.send_json(200, {'annotation': annotation_json(ann, user['id'])})
         finally:
             conn.close()
 
