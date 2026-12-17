@@ -1395,7 +1395,9 @@
   function renderChapter(idx){
     var ch = state.chapters[idx];
     var html = '';
-    if (ch.title && ch.title !== '正文') html += '<h2>' + esc(ch.title) + '</h2>';
+    var titleText = String(ch.title || '').trim();
+    if (!titleText || titleText === '正文') titleText = '第' + (idx + 1) + '章';
+    html += '<h2>' + esc(titleText) + '</h2>';
     html += ch.paras.map(function(p, pi){
       var marked = annotationsFor(idx, pi).length > 0;
       return '<p data-para="' + pi + '"' + (marked ? ' class="marked"' : '') + '>' + esc(p) + '</p>';
